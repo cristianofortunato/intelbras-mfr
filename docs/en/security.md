@@ -7,7 +7,7 @@
 HA, MQTT broker, Z2M and coordinator form the trust boundary. This integration does not establish a separate authenticated channel between those processes. IEEE identifies the physical destination but does not authenticate the MQTT publisher. Messages or commands from improperly authorized clients can compromise control and history.
 
 - Restrict access to the broker, Z2M frontend, HA and host administration. Use authentication and MQTT permissions appropriate to your deployment; limit publishing to necessary clients. Use TLS where applicable, particularly outside the trusted host/network. Do not expose services directly to the internet.
-- External JavaScript executes within the Z2M process. Install only trusted files; keep converter and extension compatible. The extension relies on internal ZStack/zigbee-herdsman interfaces and may stop working after updates.
+- External JavaScript executes within the Z2M process. Install only trusted files; keep converter and extension compatible. The extension relies on internal zigbee-herdsman adapter interfaces and may stop working after updates.
 - Remote transmission is disabled during initial setup. Leave it disabled for monitoring-only use. The integration checks physical identity, availability, authorization and operation state. The latest enrollment authorization changes were tested in simulation; physical regression testing is still pending.
 - Administrators and trusted automations are privileged. Delegation to non-admin users includes management of all temporary passwords. Do not treat card visibility as a security boundary.
 
