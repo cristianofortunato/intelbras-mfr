@@ -1,5 +1,6 @@
 /* Proprietary lock protocol with a selectable transport backend. Explicit operations require one-shot authorization; automatic responses are limited to validated incoming messages. State reports are passive, never optimistic. Transport backends may use private adapter APIs; verify compatibility with the installed zigbee-herdsman version. */
 import {createHash} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {MFR_MODELS, deviceModelId, normalizedIeee, isMfrDevice, CLUSTER, MAX_PAYLOAD, fail, userId, hexByte, TEMPORARY_TX_LIMIT} from './common.mjs';
 import {codec, asId, createUserClear, policyBody, validatedClockZone, hostClockZone, zoneClock} from './codec.mjs';
 import {resolveTransport} from './transport.mjs';
@@ -62,6 +63,10 @@ export default class IntelbrasMFRAPS {
         this.logger = logger || console;
         this.transport = null;
         this.armedUntil = 0;
+        this.basicMqttContext = new AsyncLocalStorage();
+        this.basicMqttClient = null;
+        this.explicitTxInFlight = 0;
+        this.basicInFlight = false;
         this.clockTimeZone = null; // last verified sync zone; passive observations may use host fallback
         this.autoClockPending = null; // in-memory RX18 -> D6 follow-up, never persisted
         this.autoClockJob = null;
@@ -172,11 +177,13 @@ export default class IntelbrasMFRAPS {
         this.bridge = Object.freeze({
             arm: async ({ieeeAddr} = {}) => {
                 this.armedUntil=0;
+                if (this.basicInFlight) fail('native control in progress');
                 if (!this.live || !this.targetIeee || normalizedIeee(ieeeAddr) !== this.targetIeee)
                     fail('arm requires the active compatible lock');
                 this.armLocal(); return {armed: true};
             },
             disarm: async () => { this.armedUntil=0; return {armed:false}; },
+            sendBasic: async request => this.sendBasic(request),
             createUser: async ({ieeeAddr, networkAddress, userId: id, operationId=null, profile=null}) => this.sendCoded('createUser', ieeeAddr, networkAddress, id, operationId, profile),
             editUserPolicy: async ({ieeeAddr, networkAddress, userId, profile, operationId}) =>
                 this.sendUserPolicy(ieeeAddr,networkAddress,userId,profile,operationId),
@@ -197,6 +204,7 @@ export default class IntelbrasMFRAPS {
             remoteLock: async ({ieeeAddr, networkAddress}) => this.sendRemoteControl(ieeeAddr, networkAddress, 0),
         });
         await this.transport.start();
+        this.startBasicMqttGuard();
         globalThis.__INTELBRAS_MFR_APS_BRIDGE__ = this.bridge;
         this.live = true;
         this.confirmationOutbox.load();
@@ -211,6 +219,7 @@ export default class IntelbrasMFRAPS {
         }, RECOVERY_POLL_MS);
 
         this.logger.info?.(`[MFR] ${this.transport.name} lock transport ready`);
+        if (this.basicMqttGuardReady()) this.logger.info?.('[MFR] Native Z2M controls available (MQTT packet guard active; opt-in required)');
     }
 
     async stop() {
@@ -220,6 +229,7 @@ export default class IntelbrasMFRAPS {
         this.clearTemporaryConfirmations();
         this.cancelAutoClock();
         this.armedUntil = 0;
+        this.stopBasicMqttGuard();
         if (this.transport) await this.transport.stop();
         this.lastTx = null;
         this.lastEnrollmentTx = null;
@@ -544,6 +554,90 @@ export default class IntelbrasMFRAPS {
         return this.sendRaw({ieeeAddr,networkAddress,data,
             operation:value === 1 ? 'unlockRemote' : 'lockRemote', controlValue:value});
     }
+    // Z2M 2.14.3 drops PUBLISH flags before emitting mqttMessage. Observe
+    // the existing client, without replacing its handlers. Async context keeps
+    // the original flags through awaited converter calls (including multi-key
+    // payloads); frontend requests call mqtt.onMessage directly, not this client.
+    startBasicMqttGuard() {
+        const client=this.mqtt?.client;
+        if (typeof client?.prependListener !== 'function' || typeof client?.on !== 'function' ||
+            typeof client?.removeListener !== 'function' || typeof client?.listeners !== 'function' ||
+            typeof this.mqtt?.onMessage !== 'function' || !client.listeners('message').includes(this.mqtt.onMessage)) {
+            this.logger.warn?.('[MFR] Native controls unavailable: MQTT packet guard unsupported');
+            return;
+        }
+        this.basicMqttEnter=(_topic,_payload,packet) => {
+            const previous=this.basicMqttContext.getStore();
+            this.basicMqttContext.enterWith({previous, blocked:packet?.cmd !== 'publish' ||
+                packet.retain !== false || packet.dup !== false});
+        };
+        this.basicMqttExit=() => {
+            this.basicMqttContext.enterWith(this.basicMqttContext.getStore()?.previous);
+        };
+        this.basicMqttClient=client;
+        client.prependListener('message',this.basicMqttEnter);
+        client.on('message',this.basicMqttExit);
+    }
+
+    stopBasicMqttGuard() {
+        const client=this.basicMqttClient;
+        if (client) {
+            client.removeListener('message',this.basicMqttEnter);
+            client.removeListener('message',this.basicMqttExit);
+        }
+        this.basicMqttClient=null;
+        this.basicMqttContext.disable();
+    }
+
+    basicMqttGuardReady() {
+        const client=this.basicMqttClient;
+        if (!client || client !== this.mqtt?.client) return false;
+        const listeners=client.listeners('message');
+        const handler=listeners.indexOf(this.mqtt.onMessage);
+        const end=listeners.indexOf(this.basicMqttExit);
+        return listeners[0] === this.basicMqttEnter && handler > 0 && end > handler;
+    }
+
+    basicControlsEnabled(ieeeAddr) {
+        return !!ieeeAddr && this.zigbee?.resolveEntity?.(ieeeAddr)?.options?.mfr_basic_controls === true;
+    }
+
+    checkBasicTarget(ieeeAddr, networkAddress) {
+        if (!this.live || !this.targetIeee || normalizedIeee(ieeeAddr) !== this.targetIeee ||
+            !this.basicControlsEnabled(this.targetIeee) ||
+            this.controller.getDeviceByIeeeAddr(this.targetIeee)?.networkAddress !== networkAddress)
+            fail('native control requires an enabled, uniquely matched lock');
+        if (this.explicitTxInFlight || this.basicInFlight || Date.now() < this.armedUntil)
+            fail('another explicit operation is in progress');
+        // Avoid displacing correlation for an ongoing administrative operation.
+        const tx = this.lastTx;
+        if (tx && Date.now()-tx.at <= 120000 &&
+            !['lockRemote','unlockRemote','setVolume'].includes(tx.operation))
+            fail('recent administrative operation; wait before using native controls');
+    }
+
+    async sendBasic({ieeeAddr, networkAddress, key, value} = {}) {
+        if (!this.basicMqttGuardReady()) fail('native controls require the MQTT packet guard');
+        if (this.basicMqttContext.getStore()?.blocked) fail('retained, duplicate or unknown MQTT delivery refused');
+        this.checkBasicTarget(ieeeAddr, networkAddress);
+        const deadline=Date.now()+30000;
+        let operation, data, volume=null, controlValue=null;
+        const modelId=this.modelIdFor(ieeeAddr);
+        if (key === 'state' && ['LOCK','UNLOCK'].includes(value)) {
+            controlValue=value === 'UNLOCK' ? 1 : 0;
+            operation=controlValue ? 'unlockRemote' : 'lockRemote';
+            data=this.codec.remoteControl({ieeeAddr,modelId,value:controlValue});
+        } else if (key === 'mfr_volume_reported' && Number.isInteger(value) && value >= 0 && value <= 5) {
+            volume=value; operation='setVolume';
+            data=this.codec.setVolume({ieeeAddr,modelId,volume});
+        } else fail('invalid native control request');
+        this.basicInFlight=true;
+        try {
+            return await this.sendRaw({ieeeAddr,networkAddress,data,operation,volume,controlValue,
+                basicAuthorizationDeadline:deadline});
+        } finally { this.basicInFlight=false; }
+    }
+
     armLocal(ms = 30000) {
         if (!Number.isInteger(ms) || ms <= 0 || ms > 30000) fail('arm interval 1..30000 ms');
         if (!this.targetIeee) fail('no unique compatible lock; cannot arm');
@@ -554,16 +648,29 @@ export default class IntelbrasMFRAPS {
      * Device responses are correlated separately; delivery confirmation is not
      * required for explicit commands.
      */
-    async sendRaw({ieeeAddr, networkAddress, data, operation, userId: id = null, credentialId = null, credentialKind = null, volume = null, controlValue = null, operationId = null, profile = null, profileBodyHex = null, temporaryReferenceId = null, autoClockZone = null, temporaryCreationMode = null}) {
+    async sendRaw(args) {
+        if (this.basicInFlight && args.basicAuthorizationDeadline === undefined) {
+            this.armedUntil=0;
+            fail('native control in progress');
+        }
+        this.explicitTxInFlight++;
+        try { return await this.sendRawOnce(args); }
+        finally { this.explicitTxInFlight--; }
+    }
+
+    async sendRawOnce({ieeeAddr, networkAddress, data, operation, userId: id = null, credentialId = null, credentialKind = null, volume = null, controlValue = null, operationId = null, profile = null, profileBodyHex = null, temporaryReferenceId = null, autoClockZone = null, temporaryCreationMode = null, basicAuthorizationDeadline = undefined}) {
         if (!this.live) fail('extension is not active');
         if (!this.targetIeee || normalizedIeee(ieeeAddr) !== this.targetIeee) {
             this.armedUntil = 0; // Invalid targets must consume one-shot authorization.
             fail('IEEE does not match active compatible lock');
         }
         if (!Buffer.isBuffer(data) || data.length < 2 || data.length > MAX_PAYLOAD) fail('APS data length invalid');
-        if (Date.now() >= this.armedUntil) fail('not armed; authorize each TX first');
-        const authorizationDeadline = this.armedUntil;
-        this.armedUntil = 0; // Consume BEFORE async work. Never auto-retry.
+        const basic = basicAuthorizationDeadline !== undefined;
+        const authorizationDeadline = basic ? basicAuthorizationDeadline : this.armedUntil;
+        if (!basic) this.armedUntil = 0; // Consume BEFORE async work. Never auto-retry.
+        if (Date.now() >= authorizationDeadline) fail('not armed; authorize each TX first');
+        if (basic && (!this.basicInFlight || !this.basicControlsEnabled(ieeeAddr)))
+            fail('native controls disabled');
         // A new independent action cancels any unfinished RX18 -> D6 window or scheduled job.
         this.cancelAutoClock();
         if (this.lastTx) this.lastTx.autoClockZone=null; // older RX18 cannot rearm during a new TX
@@ -586,6 +693,8 @@ export default class IntelbrasMFRAPS {
             // The adapter may queue this work. Recheck identity and address
             // immediately before sending; a stale short address is unsafe.
             if (Date.now() >= authorizationDeadline) fail('authorization expired while awaiting transport; no frame sent');
+            if (basic && (!this.basicControlsEnabled(authorizedIeee) || !this.basicMqttGuardReady()))
+                fail('native controls disabled or MQTT packet guard unavailable while awaiting transport');
             if (!this.live || this.targetIeee !== authorizedIeee ||
                 this.selectedLockModelId !== authorizedModelId ||
                 this.controller.getDeviceByIeeeAddr(authorizedIeee)?.networkAddress !== currentShort)
@@ -850,6 +959,11 @@ export default class IntelbrasMFRAPS {
                     this.logger.warn?.('[MFR] Native device publication unavailable: Zigbee2MQTT resolveEntity did not find lock; standalone MQTT topics remain operational');
                 }
                 return;
+            }
+            if (device.options?.mfr_basic_controls === true && payload.mfr_lock_state != null) {
+                const position=payload.mfr_lock_state;
+                payload.state=position === 'locked' ? 'LOCK' : position === 'unlocked' ? 'UNLOCK' : null;
+                payload.lock_state=position === 'jammed' ? 'not_fully_locked' : position;
             }
             await this.publishEntityState(device,payload);
         }).catch(error => {
