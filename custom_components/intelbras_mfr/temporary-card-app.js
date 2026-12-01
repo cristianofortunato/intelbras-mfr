@@ -47,6 +47,9 @@
   "Descartar os campos atuais e preencher novamente no fuso configurado?": "Discard current fields and refill using the configured time zone?",
   "Senhas disponíveis e agendadas": "Available and scheduled passwords",
   "Senhas que precisam de revisão": "Passwords requiring review",
+  "Tentar revogar novamente": "Retry revocation",
+  "Tentar revogar novamente?": "Retry revocation?",
+  "Se você verificou que a senha ainda funciona, envie uma nova solicitação de revogação. Aguarde a confirmação da fechadura sem interagir com ela. A tentativa anterior continuará no histórico.": "If you verified that the password still works, send a new revocation request. Wait for the lock to confirm without interacting with it. The previous attempt will remain in the history.",
   "A fechadura não confirmou estas alterações. As senhas podem estar válidas.": "The lock did not confirm these changes. The passwords may still be valid.",
   "Histórico de senhas": "Password history",
   "＋ Adicionar": "＋ Add",
@@ -608,7 +611,15 @@
         }
         if(needsReview&&this._hass.user?.is_admin){
           const ops=uncertain.filter(op=>op.record_id===row.record_id);
-          if(ops.length===1)controls.append(this._reviewButton(ops[0],busy));
+          if(ops.length===1){
+            const op=ops[0];
+            if(op.retry_allowed===true){
+              const retry=node('button',null,this._t('Tentar revogar novamente'));retry.type='button';
+              retry.disabled=busy||!valid||!this._allowed||this._readingProjection;
+              retry.onclick=()=>this._retryRevoke(op);controls.append(retry);
+            }
+            controls.append(this._reviewButton(op,busy));
+          }
         }
         (needsReview?this._reviewRecords:isHistory?this._archive:this._records).append(entry);
       }
@@ -637,9 +648,22 @@
 
     }
     _reviewButton(op,busy){
-      const button=node('button',null,this._t('Revisar'));button.type='button';
+      const button=node('button',null,this._t(op.action==='temporary_delete'?'Confirmar ausência':'Revisar'));button.type='button';
       button.disabled=busy||!this._allowed||this._readingProjection||!op.operation_id;
       button.onclick=()=>this._reviewAbsent(op);return button;
+    }
+    async _retryRevoke(op){
+      const available=()=>this.isConnected&&this._hass.user?.is_admin&&this._allowed&&this._projection&&!this._readingProjection&&!this._working&&!this._waiting()&&!this._pending().length&&this._ready()&&this._snapshot().temporary_inconclusive_operations?.some(x=>x.operation_id===op.operation_id&&x.action==='temporary_delete'&&x.retry_allowed===true);
+      if(!available())return;
+      const message=this._t('Se você verificou que a senha ainda funciona, envie uma nova solicitação de revogação. Aguarde a confirmação da fechadura sem interagir com ela. A tentativa anterior continuará no histórico.');
+      if(!await window.IntelbrasMFRPageUI.confirm(this,message,{title:this._t('Tentar revogar novamente?'),confirmText:this._t('Revogar'),destructive:true})||!available())return;
+      this._noticeOverride=null;this._operationId=null;this._referenceId=null;this._confirmedOperation=null;this._lastAction='delete';this._working=true;this._awaitUntil=Date.now()+120000;this._refresh();
+      try{
+        const result=await this._send('temporary_retry_delete',{operation_id:op.operation_id,confirmation:'REPETIR REVOGACAO'});
+        this._operationId=result?.operation_id;this._referenceId=op.reference_id;
+        this._msg(this._t('Aguarde, revogando a senha…'));
+      }catch(_){this._awaitUntil=0;this._msg(this._t('Não foi possível concluir. Confira a fechadura antes de tentar novamente.'),true);}
+      finally{this._working=false;await this._readProjection();this._refresh();}
     }
     async _reviewAbsent(op){
       const available=()=>this.isConnected&&this._hass.user?.is_admin&&this._allowed&&this._projection&&!this._readingProjection&&!this._working&&!this._waiting()&&!this._pending().length&&this._snapshot().temporary_inconclusive_operations?.some(x=>x.operation_id===op.operation_id);

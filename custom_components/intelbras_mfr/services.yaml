@@ -535,6 +535,20 @@ dashboard_history_clear:
             - retired_users
 
 
+temporary_retry_delete:
+  name: Tentar revogar novamente uma senha temporária
+  description: Ação administrativa. Envia uma nova revogação de uma senha ainda válida com resultado anterior inconclusivo, sem apagar o histórico.
+  fields:
+    operation_id:
+      name: Identificador interno da pendência
+      required: true
+      selector: {text: {}}
+    confirmation:
+      name: Confirmação
+      description: Digite REPETIR REVOGACAO após verificar a senha.
+      required: true
+      selector: {text: {}}
+
 temporary_review_absent:
   name: "Registrar ausência verificada de senha temporária"
   description: Ação administrativa local. Use apenas após verificar independentemente que a senha não existe mais na fechadura. Não envia comandos nem comprova revogação física.

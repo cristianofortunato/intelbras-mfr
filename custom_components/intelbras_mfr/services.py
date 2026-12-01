@@ -267,7 +267,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             if hass.data.get(DOMAIN) is not ctx:
                 raise HomeAssistantError("Integracao recarregada; comando nao enviado. Revise a operacao pendente")
             try:
-                await require(hass, ctx, context)
+                await require(hass, ctx, context, admin=bool(op.get("retry_of")))
                 if ctx.get("allow_transmit") is not True:
                     raise ValueError("Transmissao desabilitada durante a operacao")
                 if time_zone is not None:
@@ -440,6 +440,19 @@ def async_setup_services(hass: HomeAssistant) -> None:
         return {"operation_id": op["id"], "reference_id": op["profile"]["reference_id"],
                 "state": repo.operation_for_id(op["id"])["state"], "lock_confirmed":
                 repo.operation_for_id(op["id"])["state"] == "confirmed"}
+
+    async def temporary_retry_delete(call: ServiceCall):
+        async with ctx["lock"]:
+            await require(hass, ctx, call.context, admin=True)
+            route_ticket = temporary_destination()
+            try:
+                op = repo.request_temporary_delete_retry(call.data["operation_id"], call.context.user_id)
+            except ValueError as ex:
+                raise HomeAssistantError(str(ex)) from ex
+            await persist()
+        await _temporary_send(op, "mfr_temporary_delete_v49", op["profile"], route_ticket, context=call.context)
+        state = repo.operation_for_id(op["id"])["state"]
+        return {"operation_id": op["id"], "state": state, "lock_confirmed": state == "confirmed"}
 
     async def temporary_review_absent(call: ServiceCall):
         """Local administrative reconciliation after independent verification."""
@@ -642,6 +655,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
                                  schema=SCHEMA_TEMP_DELETE_V49, supports_response=SupportsResponse.OPTIONAL)
     register("temporary_edit_v509", temporary_edit_v509,
                                  schema=SCHEMA_TEMP_EDIT_V509, supports_response=SupportsResponse.OPTIONAL)
+    register("temporary_retry_delete", temporary_retry_delete,
+             schema=vol.Schema({vol.Required("operation_id"): vol.Match(r"^[a-f0-9]{32}$"),
+                                vol.Required("confirmation"): vol.In(("REPETIR REVOGACAO",))}),
+             supports_response=SupportsResponse.ONLY)
     register("temporary_review_absent", temporary_review_absent,
              schema=vol.Schema({vol.Required("operation_id"): vol.Match(r"^[a-f0-9]{32}$"),
                                 vol.Required("confirmation"): vol.In(("AUSENCIA VERIFICADA",))}),

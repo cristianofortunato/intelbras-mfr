@@ -7,9 +7,68 @@ RESPONSE_WINDOW = 120
 CONFIRMATION_DELIVERY_WINDOW = 180
 
 
+def is_delete_retry(op, previous):
+    """Only an explicitly linked attempt for the same immutable credential."""
+    return (op.get('retry_of') == previous.get('id')
+            and op.get('action') == previous.get('action') == 'temporary_delete'
+            and op.get('generation') == previous.get('generation')
+            and op.get('record_id') == previous.get('record_id')
+            and op.get('profile') == previous.get('profile'))
+
+
 def unresolved(data):
-    return [op for op in data['operations'] if op['action'] in ACTIONS
-            and op['generation'] == data['generation'] and op['state'] == 'inconclusive']
+    operations = [op for op in data['operations'] if op['generation'] == data['generation']]
+    by_id = {}
+    superseded = set()
+    for op in operations:
+        previous = by_id.get(op.get('retry_of'))
+        # Keep the original review during dispatch and after a failed local
+        # attempt. A new unknown or resolved physical outcome takes its place.
+        if (previous is not None and is_delete_retry(op, previous)
+                and op['state'] in ('inconclusive', 'confirmed', 'reviewed_absent')):
+            superseded.add(previous['id'])
+        by_id[op['id']] = op
+    return [op for op in operations if op['action'] in ACTIONS
+            and op['state'] == 'inconclusive' and op['id'] not in superseded]
+
+
+def delete_retry_target(data, op, at=None):
+    """Return the exact current credential, or None if a retry is unsafe."""
+    if (op is None or op.get('action') != 'temporary_delete'
+            or op not in unresolved(data)
+            or any(other['state'] in PENDING for other in data['operations'])):
+        return None
+    profile = op['profile']
+    ref, cid = profile.get('reference_id'), profile.get('credential_id')
+    if not all(type(v) is int and 1 <= v <= 65535 for v in (ref, cid)):
+        return None
+    index = data['operations'].index(op)
+    if any(other['generation'] == op['generation'] and other['action'] in ACTIONS
+           and other['profile'].get('reference_id') == ref
+           and not (other['state'] in ('failed', 'cancelled') and is_delete_retry(other, op))
+           for other in data['operations'][index+1:]):
+        return None
+    current = [r for r in data['temporary_pins'] if r['generation'] == op['generation']]
+    rows = [r for r in current if r['reference_id'] == ref and r['state'] != 'retired']
+    if len(rows) != 1:
+        return None
+    row = rows[0]
+    at = int(datetime.now(timezone.utc).timestamp()) if at is None else at
+    if (row['record_id'] != op.get('record_id') or row['credential_id'] != cid
+            or row['state'] != 'confirmed' or row.get('consumed_at')
+            or type(row.get('end_epoch')) is not int or row['end_epoch'] <= at):
+        return None
+    # Do not use an old physical slot if a newer record has reused it, or
+    # if another still-usable or unresolved record could own that slot.
+    from .capacity import temporary_in_use
+    uncertain = uncertain_records(data)
+    row_index = current.index(row)
+    if any(other is not row and other['credential_id'] == cid and
+           (i > row_index or temporary_in_use(other, op['generation'], at)
+            or other['record_id'] in uncertain)
+           for i, other in enumerate(current)):
+        return None
+    return row
 
 
 def uncertain_records(data):

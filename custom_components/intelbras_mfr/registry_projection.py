@@ -58,7 +58,7 @@ def build_projection(ctx):
         ) if key in row}
         for row in registry.data["temporary_pins"]
     ]
-    from .temporary_recovery import unresolved, uncertain_records, requested_validity_ended
+    from .temporary_recovery import unresolved, uncertain_records, requested_validity_ended, delete_retry_target
     from datetime import datetime, timezone
     at = int(datetime.now(timezone.utc).timestamp())
     uncertain = uncertain_records(registry.data)
@@ -68,6 +68,7 @@ def build_projection(ctx):
          'label': op.get('label', ''), 'mode': op['profile'].get('mode'),
          'end_epoch': op['profile'].get('end_epoch'), 'created_at': op['at'],
          'requested_validity_ended': requested_validity_ended(op, at),
+         'retry_allowed': delete_retry_target(registry.data, op, at) is not None,
          'time_zone': op.get('time_zone')}
         for op in unresolved(registry.data)
     ]

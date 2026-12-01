@@ -375,6 +375,27 @@ class Registry:
         self.event("temporary_delete_queued",operation_id=op["id"],record_id=record_id)
         return op
 
+    def request_temporary_delete_retry(self, operation_id, actor):
+        """Queue one explicit administrative retry without rewriting the first outcome."""
+        from .temporary_recovery import delete_retry_target
+        previous = self.operation_for_id(operation_id)
+        if not isinstance(actor, str) or not actor:
+            raise ValueError('A nova tentativa exige um administrador identificado.')
+        row = delete_retry_target(self.data, previous)
+        if row is None:
+            raise ValueError('Não é seguro repetir esta revogação. Confira a validade e o registro da senha.')
+        op = {"id": uuid4().hex, "action": "temporary_delete", "user_id": 0,
+              "generation": self.data["generation"], "state": "queued",
+              "record_id": row["record_id"],
+              "profile": {"reference_id": row["reference_id"], "credential_id": row["credential_id"]},
+              "at": now(), "updated_at": now(), "retry_of": previous["id"]}
+        self.data["operations"].append(op)
+        self.event("temporary_delete_retry_queued", operation_id=op["id"],
+                   previous_operation_id=previous["id"], record_id=row["record_id"],
+                   reference_id=row["reference_id"], credential_id=row["credential_id"],
+                   reviewed_by=actor)
+        return op
+
     def request_temporary_edit(self, record_id, start_epoch, end_epoch, days_mask=127,
                                from_hh=0, from_mm=0, to_hh=23, to_mm=59, *, time_zone=None):
         """Queue a scheduled-PIN edit, without storing PIN or mutating the confirmed row.
@@ -576,10 +597,9 @@ class Registry:
 
     def review_temporary_absent(self, operation_id, actor):
         """Record an administrator's independent verification of absence, not a lock ACK."""
-        from .temporary_recovery import ACTIONS, PENDING
+        from .temporary_recovery import ACTIONS, PENDING, unresolved, is_delete_retry
         op = self.operation_for_id(operation_id)
-        if (op is None or op['action'] not in ACTIONS or op['state'] != 'inconclusive'
-                or op['generation'] != self.data['generation']):
+        if op is None or op not in unresolved(self.data):
             raise ValueError('Esta pendência não está mais disponível para revisão.')
         if not isinstance(actor, str) or not actor:
             raise ValueError('A revisão exige um administrador identificado.')
@@ -589,6 +609,7 @@ class Registry:
         index = self.data['operations'].index(op)
         if any(other['generation'] == op['generation'] and other['action'] in ACTIONS
                and other['profile'].get('reference_id') == ref
+               and not (other['state'] in ('failed', 'cancelled') and is_delete_retry(other, op))
                for other in self.data['operations'][index+1:]):
             raise ValueError('Existe uma operação posterior para esta senha. Revise o inventário.')
         row = None
