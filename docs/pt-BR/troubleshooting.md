@@ -9,6 +9,9 @@ Antes de qualquer teste físico, mantenha um meio independente de entrada. Desab
 | Integração não aparece | Confira a instalação de `custom_components/intelbras_mfr/` e o reinício do HA. Revise erros de carregamento no log. |
 | Fechadura não descoberta | Confira conexão MQTT, tópico base, inventário do Z2M e modelo. A descoberta exige uma única fechadura compatível. |
 | Extensão não carrega | Confira o carregador e todos os módulos em `external_extensions/intelbras_mfr/`, reinicie o Z2M e confira a autorização de JavaScript, versão do Z2M/herdsman e compatibilidade do coordenador (ZStack homologado, Ember experimental). Não tente contornar a verificação de compatibilidade. |
+| `sendBasic is not a function` após atualização | Confira se converter e extensão completa são da mesma revisão e reinicie todo o processo do Z2M (add-on HA, serviço ou contêiner). O reinício interno do frontend pode preservar módulos em cache. |
+| Controles nativos ausentes ou recusados | Confira a opção específica Basic Zigbee2MQTT controls, a mensagem de inicialização da proteção MQTT, identidade e operações pendentes. Não contorne falhas da proteção. |
+| Estado nativo da trava desconhecido | Aguarde um relato real de posição. Não trate estado em cache ou desconhecido como nova confirmação física. |
 | Identidade não confere | Não troque o IEEE para forçar vínculo. Confira o equipamento físico e os backups; interrompa operações. |
 | Painel ausente | Confira se a integração terminou a inicialização e se já existe outro painel usando a rota reservada. Não apague um painel personalizado. Examine os logs. |
 | Controle desativado | Confira disponibilidade, opção de transmissão, autorização e operações pendentes. A posição anterior não significa que a comunicação voltou. |
