@@ -7,7 +7,7 @@
 HA, broker MQTT, Z2M e coordenador formam a fronteira de confiança. Esta integração não cria um canal autenticado independente entre esses processos. O IEEE identifica o destino físico, mas não autentica o publicador MQTT. Mensagens ou comandos de clientes autorizados indevidamente podem comprometer controle e histórico.
 
 - Restrinja acesso ao broker, ao frontend do Z2M, ao HA e à administração do host. Use autenticação e permissões MQTT adequadas à instalação; limite publicação aos clientes necessários. Use TLS quando aplicável, especialmente fora do host/rede confiável. Não exponha serviços diretamente à internet.
-- JavaScript externo executa no processo Z2M. Instale somente arquivos confiáveis; mantenha converter e extensão compatíveis. A extensão depende de interfaces internas do ZStack/zigbee-herdsman e pode parar de funcionar após atualizações.
+- JavaScript externo executa no processo Z2M. Instale somente arquivos confiáveis; mantenha converter e extensão compatíveis. A extensão depende de interfaces internas dos adaptadores do zigbee-herdsman e pode parar de funcionar após atualizações.
 - Controle remoto é desativado na configuração inicial. Mantenha-o desativado se quiser apenas monitorar. A integração verifica identidade física, disponibilidade, autorização e estado de operações. A revisão mais recente da autorização de cadastro foi testada em simulação; sua regressão física permanece pendente.
 - Administradores e automações confiáveis são privilegiados. A delegação a usuários comuns inclui gerenciamento de todas as senhas temporárias. Não use a visibilidade de um cartão como fronteira de segurança.
 
