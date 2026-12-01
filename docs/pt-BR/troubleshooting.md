@@ -8,7 +8,7 @@ Antes de qualquer teste físico, mantenha um meio independente de entrada. Desab
 | --- | --- |
 | Integração não aparece | Confira a instalação de `custom_components/intelbras_mfr/` e o reinício do HA. Revise erros de carregamento no log. |
 | Fechadura não descoberta | Confira conexão MQTT, tópico base, inventário do Z2M e modelo. A descoberta exige uma única fechadura compatível. |
-| Extensão não carrega | Confira o carregador e todos os módulos em `external_extensions/intelbras_mfr/`, reinicie o Z2M e confira a autorização de JavaScript, versão do Z2M/herdsman e coordenador ZStack. Não tente contornar a verificação de compatibilidade. |
+| Extensão não carrega | Confira o carregador e todos os módulos em `external_extensions/intelbras_mfr/`, reinicie o Z2M e confira a autorização de JavaScript, versão do Z2M/herdsman e compatibilidade do coordenador (ZStack homologado, Ember experimental). Não tente contornar a verificação de compatibilidade. |
 | Identidade não confere | Não troque o IEEE para forçar vínculo. Confira o equipamento físico e os backups; interrompa operações. |
 | Painel ausente | Confira se a integração terminou a inicialização e se já existe outro painel usando a rota reservada. Não apague um painel personalizado. Examine os logs. |
 | Controle desativado | Confira disponibilidade, opção de transmissão, autorização e operações pendentes. A posição anterior não significa que a comunicação voltou. |
