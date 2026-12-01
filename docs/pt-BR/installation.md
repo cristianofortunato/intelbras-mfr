@@ -13,7 +13,7 @@
 
 ## 1. Instalar os componentes do Zigbee2MQTT
 
-Use o [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) e a [extensão](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) da mesma revisão ou pacote Z2M. A imagem é opcional. A extensão suporta somente ZStack. Copie o conteúdo da pasta `zigbee2mqtt/` do repositório, não a pasta em si. Os caminhos são relativos ao diretório que contém o `configuration.yaml` **do Zigbee2MQTT**, não ao diretório do HA:
+Use o [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) e a [extensão](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) da mesma revisão ou pacote Z2M. A imagem é opcional. ZStack está homologado; Ember é experimental nesta branch. Consulte [testes comunitários](testing.md). Copie o conteúdo da pasta `zigbee2mqtt/` do repositório, não a pasta em si. Os caminhos são relativos ao diretório que contém o `configuration.yaml` **do Zigbee2MQTT**, não ao diretório do HA:
 
 ```text
 external_converters/intelbras_mfr.mjs
@@ -24,6 +24,7 @@ external_extensions/intelbras_mfr/codec.mjs
 external_extensions/intelbras_mfr/persistence.mjs
 external_extensions/intelbras_mfr/transport.mjs
 external_extensions/intelbras_mfr/zstack.mjs
+external_extensions/intelbras_mfr/ember.mjs
 device_icons/mfr3000v.png
 ```
 
