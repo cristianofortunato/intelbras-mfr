@@ -11,6 +11,14 @@ HA, broker MQTT, Z2M e coordenador formam a fronteira de confiança. Esta integr
 - Controle remoto é desativado na configuração inicial. Mantenha-o desativado se quiser apenas monitorar. A integração verifica identidade física, disponibilidade, autorização e estado de operações. A revisão mais recente da autorização de cadastro foi testada em simulação; sua regressão física permanece pendente.
 - Administradores e automações confiáveis são privilegiados. A delegação a usuários comuns inclui gerenciamento de todas as senhas temporárias. Não use a visibilidade de um cartão como fronteira de segurança.
 
+## Controles nativos opcionais do Z2M
+
+Os controles nativos de trava e volume ficam desativados por padrão e são habilitados por dispositivo. São independentes da autorização de transmissão e das permissões de usuários do HA. Habilite-os somente quando o acesso ao frontend do Z2M e a publicação MQTT estiverem restritos a operadores confiáveis. Com o Ingress do HA, confirme que usuários comuns não conseguem acessar diretamente o Z2M; ocultar um item da barra lateral não é suficiente. Um frontend ou broker exposto separadamente exige suas próprias restrições.
+
+A extensão verifica o destino único, endereço de rede atual, habilitação da opção e conflitos de operações, repetindo verificações antes do envio. Comandos de movimentação da trava não são reenviados automaticamente; o estado vem de mensagens observadas da fechadura, não de resultados otimistas. Os controles nativos exigem a proteção de pacotes MQTT, que recusa entregas marcadas como retidas, duplicadas ou com metadados inesperados. Isso não é proteção integral contra replay: um assinante já conectado pode receber uma publicação retida sem a marca de entrega retida. Nunca publique comandos de controle retidos; aplique autenticação, ACLs no broker e práticas seguras nos publicadores. Não contorne falhas da proteção.
+
+Destravamento e ajuste de volume foram testados fisicamente no ZStack. A validação física da rejeição de entregas retidas/duplicadas, travamento direto pelo Z2M, conflitos administrativos e rejeição com controles desativados continua pendente. O Ember ainda não foi homologado em hardware.
+
 ## Dados pessoais
 
 O registro local armazena metadados de pessoas, credenciais, permissões e operações; o histórico pode conter horários, nomes, método de acesso e identificação de conta HA. Templates biométricos não são importados para o registro local. PINs temporários não são persistidos pelo registro como valores recuperáveis; podem transitar pelo MQTT e aparecer em ferramentas externas, logs, rastreamentos ou automações. Não confunda ausência do PIN no registro com ausência de exposição em todo o sistema.
