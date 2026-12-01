@@ -219,6 +219,7 @@ export default class IntelbrasMFRAPS {
         }, RECOVERY_POLL_MS);
 
         this.logger.info?.(`[MFR] ${this.transport.name} lock transport ready`);
+        if (this.basicMqttGuardReady()) this.logger.info?.('[MFR] Native Z2M controls available (MQTT packet guard active; opt-in required)');
     }
 
     async stop() {
