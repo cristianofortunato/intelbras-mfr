@@ -15,7 +15,10 @@
     "+/bridge/devices"
   ],
   "after_dependencies": [
-    "frontend"
+    "frontend",
+    "http",
+    "logbook",
+    "lovelace"
   ],
   "issue_tracker": "https://github.com/redddcyclone/intelbras-mfr/issues"
 }
