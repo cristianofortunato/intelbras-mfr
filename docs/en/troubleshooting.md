@@ -9,6 +9,9 @@ Before any physical test, keep independent entry available. Disable transmission
 | Integration missing | Check `custom_components/intelbras_mfr/` installation and HA restart. Review loading errors in the log. |
 | Lock not discovered | Check MQTT connection, base topic, Z2M inventory and model. Discovery requires exactly one compatible lock. |
 | Extension fails to load | Check the loader and all modules in `external_extensions/intelbras_mfr/`, restart Z2M, and check JavaScript authorization, Z2M/herdsman version and coordinator compatibility (ZStack validated, Ember experimental). Do not bypass compatibility checks. |
+| `sendBasic is not a function` after an update | Verify the converter and complete extension are from the same revision, then restart the entire Z2M process (HA add-on, service or container). The internal frontend restart can preserve cached modules. |
+| Native controls missing or refused | Check the device-specific Basic Zigbee2MQTT controls option, startup MQTT packet guard message, identity and pending operations. Do not bypass guard failures. |
+| Native lock state unknown | Wait for an actual position report. Do not treat cached or unknown state as new physical confirmation. |
 | Identity mismatch | Do not change IEEE to force a binding. Verify the physical device and backups; stop operations. |
 | Dashboard missing | Check whether integration setup completed and whether another dashboard uses the reserved route. Do not delete a customized dashboard. Review logs. |
 | Control disabled | Check availability, transmission option, authorization and pending operations. Previous position does not mean communication has returned. |
