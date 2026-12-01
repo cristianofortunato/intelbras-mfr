@@ -42,9 +42,10 @@ def project(event, key, account_name=""):
             str(event.get('display_snapshot', ''))[:512],
             str(event.get('person', ''))[:128] if event.get('user_id') and identity == 'identified' else '',
             identity, int(event.get('emergency_credential') is True),
-            account_name.strip()[:128] if isinstance(account_name, str) and identity == 'identified'
-            and event.get('user_id') and event.get('credential_kind') in ('bio', 'pin')
-            and event.get('credential_match_count') == 1 else '')
+            account_name.strip()[:128] if isinstance(account_name, str) and (
+                method == 'remote' or (identity == 'identified' and event.get('user_id')
+                and event.get('credential_kind') in ('bio', 'pin')
+                and event.get('credential_match_count') == 1)) else '')
 
 
 class AccessHistory:

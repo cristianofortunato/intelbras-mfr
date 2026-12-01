@@ -4,8 +4,8 @@
 
 - `custom_components/intelbras_mfr/`: Home Assistant integration, dashboard, translations and artwork.
 - `zigbee2mqtt/external_converters/intelbras_mfr.mjs`: Zigbee2MQTT external converter.
-- `zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs`: Zigbee2MQTT external extension loader (required for proprietary operations on ZStack).
-- `zigbee2mqtt/external_extensions/intelbras_mfr/`: required extension modules (main, common, codec, persistence, transport selection and ZStack backend). Keep this directory intact.
+- `zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs`: Zigbee2MQTT external extension loader (required for proprietary operations).
+- `zigbee2mqtt/external_extensions/intelbras_mfr/`: required extension modules (main, common, codec, persistence, transport selection, ZStack backend and experimental Ember backend). Keep this directory intact.
 - `zigbee2mqtt/device_icons/mfr3000v.png`: optional device image.
 - `hacs.json`: Marketplace metadata.
 
@@ -27,3 +27,9 @@ Marketplace manages only the HA integration. Install the converter and extension
 ## Maintainers
 
 Keep the Git tag and manifest version consistent (`v` prefix on the tag). Review CI results, test changes and review the distribution contents before creating a release. Storage schemas and browser cache keys are independent of the public version.
+
+## Candidate validation (2026-12-01)
+
+Reference ZStack/MFR 3000 V: user-reported targeted physical regression, including credential management, temporary PINs, access recovery, delegated permissions and remote account badge. Isolated HA VM: discovery, dashboard setup, simulated telemetry/access, restart persistence and bridge offline/online recovery passed. These tests do not validate a fresh radio pairing, Ember, other models or a Marketplace install/update. A retained restart publication arrived before the MQTT guard; no unintended action was observed, but this is not a direct guard test. Fully overlapping controls remain unverified on hardware. No release gates are automatically waived by this merge.
+
+Marketplace is built into HA 2026.11+. Keep `hacs.json` and the HACS validation action; no separate HACS installation is needed. Before the first GitHub release, Marketplace installs the default branch. Test custom repository installation and subsequent update in the isolated VM before publishing the final tag. See https://contributors.home-assistant.io/marketplace/how-it-works/.

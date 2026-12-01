@@ -6,8 +6,12 @@ Informe modelo comercial e `model_id` Zigbee, fabricante Zigbee, tipo de adaptad
 
 ## ZStack
 
-A referência homologada é CC2652P2, ZStack, MFR 3000 V (`4UYLTLTE`), Zigbee2MQTT 2.14.3 e herdsman 11.2.0. Outros modelos e versões são experimentais. O [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) e a [extensão](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) trabalham juntos. O converter isolado não oferece o transporte proprietário. Utilize arquivos da mesma revisão, incluindo toda a pasta de módulos da extensão. Consulte [Instalação](installation.md) e [Segurança](security.md). Comece pela identificação e telemetria, sem enviar comandos administrativos. Não instale a extensão operacional em Ember.
+A referência homologada é CC2652P2, ZStack, MFR 3000 V (`4UYLTLTE`), Zigbee2MQTT 2.14.3 e herdsman 11.2.0. Outros modelos e versões são experimentais. O [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) e a [extensão](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) trabalham juntos. O converter isolado não oferece o transporte proprietário. Utilize arquivos da mesma revisão, incluindo toda a pasta de módulos da extensão. Consulte [Instalação](installation.md) e [Segurança](security.md). Comece pela identificação e telemetria, sem enviar comandos administrativos. Para Ember, siga o procedimento experimental abaixo.
 
+
+## Ember (experimental)
+
+Use o converter e a pasta completa da extensão da mesma revisão. Faça backup dos arquivos existentes e mantenha um meio independente de entrada. Reinicie o Zigbee2MQTT. Confira a mensagem `Ember (experimental) lock transport ready` e informe o resultado da leitura de `APPLICATION_ZDO_FLAGS`, firmware do coordenador e versão do herdsman. Observe primeiro eventos espontâneos da fechadura; só então teste o volume presencialmente. Não teste acesso ou administração de credenciais antes de verificar a comunicação bidirecional. Nenhuma configuração do NCP é modificada. Aceite local de envio não comprova operação física. Se a recepção falhar, interrompa os testes e restaure os arquivos anteriores. Não publique logs brutos nem PINs.
 
 ## Limites dos testes
 

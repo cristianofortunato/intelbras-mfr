@@ -1,4 +1,5 @@
 import {ZStackTransport} from './zstack.mjs';
+import {EmberTransport} from './ember.mjs';
 import {fail} from './common.mjs';
 
 /** Resolve the coordinator backend without exposing adapter internals to the application.
@@ -13,8 +14,9 @@ import {fail} from './common.mjs';
 export function resolveTransport(zigbee, logger, callbacks) {
     const controller = zigbee?.zhController;
     const adapter = controller?.adapter;
-    if (adapter?.constructor?.name !== 'ZStackAdapter') {
-        fail('requires ZStackAdapter; unsupported coordinator transport');
-    }
-    return {controller, transport:new ZStackTransport(adapter, logger, callbacks)};
+    if (adapter?.constructor?.name === 'ZStackAdapter')
+        return {controller, transport:new ZStackTransport(adapter, logger, callbacks)};
+    if (adapter?.constructor?.name === 'EmberAdapter')
+        return {controller, transport:new EmberTransport(adapter, logger, callbacks)};
+    fail('unsupported coordinator transport; requires ZStackAdapter or experimental EmberAdapter');
 }

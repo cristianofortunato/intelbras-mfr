@@ -117,7 +117,7 @@ const ACCESS_FILE = fileURLToPath(new URL('../../intelbras_mfr_access_outbox.jso
 const ACCESS_MAX_AGE = 24 * 60 * 60 * 1000;
 const ACCESS_LIMIT = 1024;
 const ACCESS_METHODS = new Set(['inside','fingerprint','pin','temporary_pin','administrator_pin','remote']);
-const ACCESS_FIELDS = ['ieee_addr','observed_at','event','method','access_ref_be32','credential_id'];
+const ACCESS_FIELDS = ['ieee_addr','observed_at','event','method','access_ref_be32','credential_id','remote_operation_id'];
 function accessEvidence(event) {
     if (!event || typeof event !== 'object' || Array.isArray(event) ||
         Object.keys(event).some(k => !ACCESS_FIELDS.includes(k)) ||
@@ -126,6 +126,8 @@ function accessEvidence(event) {
         typeof event.observed_at !== 'string' ||
         !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(event.observed_at) ||
         !Number.isFinite(Date.parse(event.observed_at))) return null;
+    if ('remote_operation_id' in event && (event.method!=='remote' ||
+        typeof event.remote_operation_id!=='string' || !/^[a-f0-9]{32}$/.test(event.remote_operation_id))) return null;
     for (const [k,max] of [['credential_id',65535],['access_ref_be32',0xffffffff]]) {
         if (k in event && (!Number.isInteger(event[k]) || event[k]<0 || event[k]>max)) return null;
     }

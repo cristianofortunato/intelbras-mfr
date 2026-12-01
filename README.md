@@ -9,12 +9,14 @@
 Integração comunitária para fechaduras Intelbras MFR no Home Assistant, desenvolvida e testada com a MFR 3000 V, utilizando Zigbee2MQTT e MQTT. Controle local, sem depender do aplicativo ou da nuvem para as funções implementadas. Não é um produto oficial da Intelbras.
 
 **Importante:**
-- Como a MFR 3000 V utiliza comandos proprietários no endpoint 0, é necessário o uso de uma extensão externa no Zigbee2MQTT que faz uso de APIs privadas do zigbee-herdsman. No momento, a extensão só está disponível para coordenadores **ZStack**.
+- Como a MFR 3000 V utiliza comandos proprietários no endpoint 0, é necessário o uso de uma extensão externa no Zigbee2MQTT que faz uso de APIs privadas do zigbee-herdsman. O ambiente homologado utiliza coordenadores **ZStack**. O backend Ember é experimental e ainda não foi homologado em hardware.
 - No momento, somente uma fechadura por instalação é suportada.
 
-> **Versão 0.1.0:** versão inicial para testes comunitários. Mantenha um meio independente de acesso à porta. A instalação limpa e a atualização pelo Marketplace ainda precisam de validação em ambiente real.
+> **Versão 0.1.0:** versão inicial para testes comunitários. Mantenha um meio independente de acesso à porta. A instalação limpa do HA foi testada em VM com MQTT simulado. A instalação e a atualização pelo Marketplace ainda precisam de validação.
 
 ### Funcionalidades
+
+O converter e a extensão funcionam independentemente do Home Assistant. Os controles básicos opcionais do Z2M permitem travar, destravar e ajustar o volume, além de exibir telemetria. Essas funções foram testadas na MFR 3000 V com ZStack. O gerenciamento avançado pela interface dedicada exige a integração HA. Consulte [instalação](docs/pt-BR/installation.md) e [segurança](docs/pt-BR/security.md).
 
 Foram implementadas as principais funcionalidades disponíveis no app Mibo Smart para a MFR 3000 V.
 
@@ -46,7 +48,7 @@ As definições experimentais reutilizam a implementação da MFR 3000 V. O reco
 
 ### Testes comunitários
 
-Informe primeiro o modelo, coordenador, firmware e versão do Zigbee2MQTT. A extensão operacional suporta somente ZStack no ambiente de referência. Ember e outros adaptadores não são suportados pela extensão atual. Consulte [testes comunitários](docs/pt-BR/testing.md).
+Informe primeiro o modelo, coordenador, firmware e versão do Zigbee2MQTT. A extensão operacional suporta somente ZStack no ambiente de referência. O Ember permanece experimental, exclusivamente para testes supervisionados. Outros adaptadores não são suportados. Consulte [testes comunitários](docs/pt-BR/testing.md).
 
 ### Documentação
 
@@ -64,12 +66,14 @@ Informe primeiro o modelo, coordenador, firmware e versão do Zigbee2MQTT. A ext
 Community integration for Intelbras MFR locks in Home Assistant, developed and tested with the MFR 3000 V using Zigbee2MQTT and MQTT. Local control without relying on the app or cloud for implemented features. Not an official Intelbras product.
 
 **Important:**
-- The MFR 3000 V uses proprietary commands on endpoint 0, requiring a Zigbee2MQTT external extension that uses private zigbee-herdsman APIs. The extension currently supports only **ZStack** adapters.
+- The MFR 3000 V uses proprietary commands on endpoint 0, requiring a Zigbee2MQTT external extension that uses private zigbee-herdsman APIs. The validated environment uses **ZStack** adapters. The Ember backend is experimental and has not been validated on hardware.
 - Currently, only one lock per installation is supported.
 
-> **Version 0.1.0:** initial version for community testing. Keep an independent way to access the door. Clean installation and Marketplace updates still need real-world validation.
+> **Version 0.1.0:** initial version for community testing. Keep an independent way to access the door. A clean HA installation was tested in a VM with simulated MQTT. Marketplace installation and updates remain to be validated.
 
 ### Features
+
+The converter and extension work independently of Home Assistant. Optional native Z2M controls provide locking, unlocking and volume adjustment in addition to telemetry. These functions were tested on the MFR 3000 V with ZStack. Advanced management through the dedicated UI requires the HA integration. See [installation](docs/en/installation.md) and [security](docs/en/security.md).
 
 The main features available in the Mibo Smart app for the MFR 3000 V have been implemented.
 
@@ -101,7 +105,7 @@ Experimental definitions reuse the MFR 3000 V implementation. Model recognition 
 
 ### Community testing
 
-First report your lock model, adapter, firmware and Zigbee2MQTT version. The operational extension supports ZStack only in the reference environment. Ember and other adapters are not supported by the current extension. See [community testing](docs/en/testing.md).
+First report your lock model, adapter, firmware and Zigbee2MQTT version. The operational extension supports ZStack only in the reference environment. Ember remains experimental, exclusively for supervised testing. Other adapters are unsupported. See [community testing](docs/en/testing.md).
 
 ### Documentation
 

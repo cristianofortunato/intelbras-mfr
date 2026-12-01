@@ -5,7 +5,7 @@
   const TAG='intelbras-mfr-page-card', PREFIX='intelbras-mfr-';
   if(customElements.get(TAG))return;
   const TIMEOUT=15000;
-  const EN={"Abra esta página pela lista de pessoas.":"Open this page from the people list.","Conecte-se para acessar a fechadura.":"Connect to access the lock.","Você não tem acesso a esta fechadura.":"You do not have access to this lock.","Esta página está disponível para administradores conectados.":"This page is available to connected administrators.","Abra os detalhes pela lista de credenciais da pessoa.":"Open details from the person’s credentials list.","Não há operações pendentes.":"There are no pending operations.","Nenhum cadastro em andamento. Escolha uma pessoa para cadastrar um acesso.":"No enrollment in progress. Choose a person to enroll a credential.","Já existe outro cadastro em andamento. Volte à lista de pessoas.":"Another enrollment is in progress. Return to the people list.","Este acesso não está mais disponível.":"This credential is no longer available.","Esta pessoa não está mais disponível.":"This person is no longer available.","Abra esta opção pelos detalhes da pessoa.":"Open this option from the person’s details.","Carregando…":"Loading…","Não foi possível carregar a página. Confira a conexão e tente novamente.":"Could not load the page. Check the connection and try again.","Tentar novamente":"Try again","Voltar à página principal":"Back to home","Voltar para Pessoas":"Back to people","Confirmar":"Confirm","Cancelar":"Cancel","Editar nome":"Edit name","Salvar":"Save","Usuário do Home Assistant":"Home Assistant user"};
+  const EN={"Abra esta página pela lista de pessoas.":"Open this page from the people list.","Conecte-se para acessar a fechadura.":"Connect to access the lock.","Você não tem acesso a esta fechadura.":"You do not have access to this lock.","Esta página está disponível para administradores conectados.":"This page is available to connected administrators.","Abra os detalhes pela lista de credenciais da pessoa.":"Open details from the person’s credentials list.","Não há operações pendentes.":"There are no pending operations.","Nenhum cadastro em andamento. Escolha uma pessoa para cadastrar um acesso.":"No enrollment in progress. Choose a person to enroll a credential.","Já existe outro cadastro em andamento. Volte à lista de pessoas.":"Another enrollment is in progress. Return to the people list.","Este acesso não está mais disponível.":"This credential is no longer available.","Esta pessoa não está mais disponível.":"This person is no longer available.","Abra esta opção pelos detalhes da pessoa.":"Open this option from the person’s details.","Carregando…":"Loading…","Não foi possível carregar a página. Confira a conexão e tente novamente.":"Could not load the page. Check the connection and try again.","Tentar novamente":"Try again","Algumas informações não puderam ser carregadas.":"Some information could not be loaded.","Voltar à página principal":"Back to home","Voltar para Pessoas":"Back to people","Confirmar":"Confirm","Cancelar":"Cancel","Editar nome":"Edit name","Salvar":"Save","Usuário do Home Assistant":"Home Assistant user"};
   const t=(h,m)=>/^pt(?:[-_]|$)/i.test(h?.locale?.language||h?.language||"pt-BR")?m:EN[m]||m;
   const synchronous=new Set([PREFIX+'overview-header-card',PREFIX+'quick-navigation-card',PREFIX+'position-card']);
   const settledUpdates=new WeakMap();
@@ -34,9 +34,16 @@
       if(!root)return false;
       const markdown=root.querySelector('ha-markdown');
       if(!root.querySelector('ha-alert')&&(!markdown||markdown.content===undefined||!updated(markdown,markdown.content)))return false;
+      return true;
     }else if(tag==='hui-history-graph-card'){
       const graph=root?.querySelector('state-history-charts');
       if(!root?.querySelector('ha-alert')&&(!graph||graph.isLoadingData!==false||!updated(graph,graph.historyData)))return false;
+      return true;
+    }else if(tag==='hui-tile-card'||tag==='hui-button-card'){
+      // Native leaf cards own their internal controls and placeholders. A
+      // fresh/unknown entity may legitimately leave a nested control empty.
+      // Only wait for the card shell, not HA's private internal DOM.
+      return !!(root?.querySelector('ha-card, ha-alert')||node.querySelector('ha-card, ha-alert'))&&updated(node,null);
     }else if(tag?.startsWith('hui-')&&tag.endsWith('-card')&&tag!=='hui-vertical-stack-card'){
       if(!root?.querySelector('ha-card, ha-alert')&&!node.querySelector('ha-card, ha-alert'))return false;
     }else if(tag==='hui-vertical-stack-card'&&!root?.childElementCount)return false;
@@ -209,7 +216,8 @@
       this._routePath=location.pathname;this._routeSearch=location.search;
       const status=this._status('Carregando…'),epoch=this._epoch;
       const current=()=>this.isConnected&&this._epoch===epoch;
-      const fail=()=>{if(current())this._status('Não foi possível carregar a página. Confira a conexão e tente novamente.',true);};
+      let phase='access';
+      const fail=()=>{if(current()){console.warn('[Intelbras MFR] Page loading failed:',phase);this._status('Não foi possível carregar a página. Confira a conexão e tente novamente.',true);}};
       this._deadline=setTimeout(fail,TIMEOUT);
       try{
         const access=await guardRoute(this._config.route_guard,this._hass,this._routeSearch);
@@ -228,13 +236,16 @@
           const u=await this._hass.connection.subscribeEvents(check,'intelbras_mfr_projection_changed');
           if(!current()){u();return;}this._routeUnsub=u;
         }
+        phase='card helpers';
         const helpers=await window.loadCardHelpers();
         if(!current())return;
         // Never instantiate administrative cards for delegated accounts.
         this._activeConfigs=this._config.cards.filter(c=>!c.admin_only||this._hass.user?.is_admin).map(c=>{const {admin_only,...rest}=c;return rest;});
         // Resolve child definitions before asking the helper to create them.
+        phase='card definitions';
         await Promise.all(this._activeConfigs.filter(c=>c.type.startsWith('custom:')).map(c=>customElements.whenDefined(c.type.slice(7))));
         if(!current())return;
+        phase='card creation';
         const childConfigs=this._activeConfigs.map(c=>pageChildConfig(c,this._hass,this._config.route_guard));
         const cards=await Promise.all(childConfigs.map(c=>helpers.createCardElement(c)));
         if(!current())return;
@@ -251,10 +262,30 @@
           c.hass=this._hass;host.append(c);
         }
         this.shadowRoot.append(host);
+        phase='card rendering';
+        clearTimeout(this._deadline);
         const admin=!!(this._hass.connected&&this._hass.user?.is_admin&&this._hass.user.id);
+        const reveal=()=>{status.remove();host.className='page revealed';host.inert=false;host.removeAttribute('aria-hidden');this.setAttribute('aria-busy','false');};
+        const end=performance.now()+TIMEOUT;
         while(current()){
-          if(cards.every(c=>readyTree(c,admin))){
-            clearTimeout(this._deadline);status.remove();host.className='page revealed';host.inert=false;host.removeAttribute('aria-hidden');this.setAttribute('aria-busy','false');return;
+          const ready=cards.map(c=>{try{return readyTree(c,admin);}catch(_){return false;}});
+          if(ready.every(Boolean)){reveal();return;}
+          if(performance.now()>=end){
+            // The access guard has succeeded, but a slow card must not erase
+            // the entire page. Disconnect only unfinished cards; do not expose
+            // their incomplete controls. Keep the normal retry available.
+            console.warn('[Intelbras MFR] Cards not ready:',cards.filter((_,i)=>!ready[i]).map(c=>c.localName).join(', '));
+            if(!ready.some(Boolean)){fail();return;}
+            for(const [i,c] of cards.entries()){
+              if(ready[i])continue;
+              const warning=document.createElement('div');warning.className='status';warning.style.gridColumn=c.style.gridColumn;warning.setAttribute('role','alert');
+              const label=document.createElement('span');label.textContent=t(this._hass,'Algumas informações não puderam ser carregadas.');
+              const retry=document.createElement('button');retry.type='button';retry.textContent=t(this._hass,'Tentar novamente');retry.onclick=()=>this._start();
+              warning.append(label,retry);c.replaceWith(warning);
+            }
+            this._cards=cards.filter((_,i)=>ready[i]);
+            this._activeConfigs=this._activeConfigs.filter((_,i)=>ready[i]);
+            reveal();return;
           }
           await delay();
         }

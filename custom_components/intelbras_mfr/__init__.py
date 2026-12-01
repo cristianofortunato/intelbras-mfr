@@ -55,7 +55,7 @@ MFR_PACKAGE_EVENT = "intelbras_mfr_mqtt_event"
 # This is data minimization, not authentication of a malicious MQTT publisher.
 _EVENT_COMMON = frozenset({"ieee_addr", "observed_at"})
 _EVENT_FIELDS = {
-    "events": "event method lock_state credential_id access_ref_be32",
+    "events": "event method lock_state credential_id access_ref_be32 remote_operation_id",
     "registry_confirmed": "event application_confirmed operation_id user_id credential_id kind reference_id profile recovered_evidence",
     "enroll_status": "event method operation_id user_id credential_id state progress detail",
     "credential_delete_confirmed": "event user_id credential_id kind application_confirmed",
@@ -84,6 +84,9 @@ def _metadata_only(channel, parsed):
     allowed = _EVENT_COMMON | set(_EVENT_FIELDS[channel].split())
     if not set(parsed) <= allowed:
         return False
+    if "remote_operation_id" in parsed and (channel != "events"
+            or parsed.get("event") != "access" or parsed.get("method") != "remote"):
+        return False
     if "recovered_evidence" in parsed and (channel != "registry_confirmed"
             or parsed["recovered_evidence"] is not True
             or parsed.get("event") not in ("temporary_created", "temporary_deleted", "temporary_edited")
@@ -107,7 +110,7 @@ def _metadata_only(channel, parsed):
         elif key in _EVENT_BOOLEANS:
             if type(value) is not bool:
                 return False
-        elif key == "operation_id":
+        elif key in ("operation_id", "remote_operation_id"):
             if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{32}", value):
                 return False
         elif key == "state":

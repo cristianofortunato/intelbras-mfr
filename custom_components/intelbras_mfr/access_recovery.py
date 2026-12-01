@@ -3,17 +3,20 @@ import logging
 from datetime import datetime, timezone
 from .access_classifier import classify, parse_time, positive, KINDS
 from .account_link import linked_account, eligible
+from .remote_access import actor_for, valid_token
 from .enrollment_confirmation import committed_registry
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 MAX_AGE = 86400
 METHODS = frozenset(('inside','fingerprint','pin','temporary_pin','administrator_pin','remote'))
-FIELDS = frozenset(('ieee_addr','observed_at','event','method','credential_id','access_ref_be32'))
+FIELDS = frozenset(('ieee_addr','observed_at','event','method','credential_id','access_ref_be32','remote_operation_id'))
 
 
 def validated(raw, ieee, *, now=None):
     if not isinstance(raw, dict) or not set(raw) <= FIELDS or raw.get('event') != 'access' or raw.get('ieee_addr') != ieee or not ieee or raw.get('method') not in METHODS:
+        return None
+    if 'remote_operation_id' in raw and (raw['method'] != 'remote' or not valid_token(raw['remote_operation_id'])):
         return None
     at = parse_time(raw.get('observed_at'))
     now = now or datetime.now(timezone.utc)
@@ -101,7 +104,8 @@ async def recover(hass, ctx, raw, zone, save_registry):
         decision,event,_ = classify(raw,router.ieee,inventory,match,zone=display_zone,max_age=MAX_AGE)
         if decision['validation'] != 'ok' or decision['key'] != key:
             return False
-        account_id = linked_account(inventory,event)
+        account_id = (actor_for(ctx, raw) if event['method'] == 'remote'
+                      else linked_account(inventory,event))
     account_name = ''
     if account_id:
         try:

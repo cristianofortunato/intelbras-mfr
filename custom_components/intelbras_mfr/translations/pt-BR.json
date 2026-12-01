@@ -4,14 +4,14 @@
     "step": {
       "user": {
         "title": "Configurar a fechadura Intelbras",
-        "description": "Informe apenas o prefixo MQTT do Zigbee2MQTT. A integração encontra a fechadura e solicita confirmação. Nenhum comando é enviado.",
+        "description": "Informe o prefixo MQTT do Zigbee2MQTT para localizar a fechadura.",
         "data": {
           "base_topic": "Prefixo MQTT do Zigbee2MQTT"
         }
       },
       "confirm": {
         "title": "Fechadura Intelbras encontrada",
-        "description": "Fechadura encontrada no prefixo {base} ({ieee}). Confirme para adicionar em modo de monitoramento, sem transmitir comandos."
+        "description": "Confirme para adicionar a fechadura ao Home Assistant.\n\nEndereço: {ieee}\nConexão: {base}"
       }
     },
     "abort": {
@@ -36,18 +36,18 @@
     "step": {
       "init": {
         "title": "Configurações da fechadura",
-        "description": "Uma fechadura compatível por rede Zigbee2MQTT. O IEEE vinculado protege os cadastros existentes. A transmissão exige autorização explícita.",
+        "description": "Configure a conexão e escolha quem pode usar a fechadura.",
         "data": {
           "base_topic": "Prefixo MQTT do Zigbee2MQTT",
           "ieee_addr": "Endereço IEEE vinculado",
-          "allow_transmit": "Autorizar transmissão de comandos",
+          "allow_transmit": "Habilitar controle da fechadura",
           "operator_user_ids": "Usuários autorizados a usar a fechadura",
           "disable_redundant_entities": "Desativar entidades duplicadas da fechadura"
         },
         "data_description": {
           "base_topic": "Normalmente zigbee2mqtt, sem barra ao final.",
           "ieee_addr": "Identidade física vinculada; não altere para outra fechadura.",
-          "allow_transmit": "Permite controle remoto e operações de cadastro sujeitas aos intertravamentos.",
+          "allow_transmit": "Permite trancar, destrancar e gerenciar acessos pelo Home Assistant. Deixe desativado para apenas acompanhar a fechadura.",
           "operator_user_ids": "Usuários comuns selecionados podem trancar, destrancar e gerenciar todas as senhas temporárias. Pessoas, credenciais permanentes e ajustes continuam exclusivos de administradores.",
           "disable_redundant_entities": "Desativa somente as entidades antigas que possuem substituição nesta integração. O histórico é preservado. Confira antes se suas automações e painéis usam essas entidades antigas. Você pode reativá-las na lista de entidades do Home Assistant."
         }
@@ -234,10 +234,10 @@
       "message": "Integração indisponível; comando cancelado."
     },
     "lock_transmission_disabled": {
-      "message": "Transmissão desabilitada nas opções da integração."
+      "message": "O controle da fechadura está desativado. Habilite-o nas opções da integração."
     },
     "lock_administrative_block": {
-      "message": "Operação administrativa pendente ou armazenamento não verificado; controle remoto bloqueado."
+      "message": "Não é possível controlar a fechadura agora. Confira se há operações pendentes ou erros na integração."
     },
     "lock_busy": {
       "message": "Outra operação está em andamento."
