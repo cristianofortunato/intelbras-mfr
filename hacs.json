@@ -1,0 +1,6 @@
+{
+  "name": "Intelbras MFR",
+  "homeassistant": "2026.11.3",
+  "content_in_root": false,
+  "render_readme": true
+}

@@ -1,0 +1,67 @@
+# Installation, updates and migration
+
+[Português](../pt-BR/installation.md) · [Home](../../README.md)
+
+> Initial version for community testing. Clean installation and Marketplace updates still need real-world validation.
+
+## Before starting
+
+- Use the [reference environment](../../README.md), an MFR 3000 V in a Zigbee-compatible mode and a working Z2M network. For other models, see [community testing](testing.md) and start in monitoring-only mode; an experimental definition does not establish proprietary command support. The integration does not pair the lock itself. Follow the manufacturer's instructions for your model's mode and pairing procedure.
+- Configure HA's MQTT integration with the same broker used by Z2M. Identify the base topic (usually `zigbee2mqtt`).
+- Make complete backups of HA and the Z2M data directory. Verify independent access before changing the network or testing commands.
+- Do not factory-reset, delete credentials or replace the coordinator as routine steps. Network changes and original hub migration have not been validated for preservation of existing credentials.
+
+## 1. Install Zigbee2MQTT components
+
+Use the [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) and [extension](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) from the same revision or Z2M release package. The image is optional. The extension supports ZStack only. Copy the contents of the repository’s `zigbee2mqtt/` folder, not the folder itself. Paths are relative to the directory containing **Zigbee2MQTT's** `configuration.yaml`, not the HA configuration directory:
+
+```text
+external_converters/intelbras_mfr.mjs
+external_extensions/intelbras_mfr-aps.mjs
+external_extensions/intelbras_mfr/main.mjs
+external_extensions/intelbras_mfr/common.mjs
+external_extensions/intelbras_mfr/codec.mjs
+external_extensions/intelbras_mfr/persistence.mjs
+external_extensions/intelbras_mfr/transport.mjs
+external_extensions/intelbras_mfr/zstack.mjs
+device_icons/mfr3000v.png
+```
+
+The top-level `.mjs` is only the extension loader. Copy the entire `external_extensions/intelbras_mfr/` directory, keeping its files together. Do not move the modules to the top level or install only the loader. Restart Z2M after module updates; live reload may retain cached modules.
+
+1. Stop Zigbee2MQTT before replacing files. Create directories if needed and copy files with their original names. The image is optional; the converter and extension are required for proprietary operations.
+2. Explicitly authorize external JavaScript using Z2M's native `advanced.enable_external_js` setting, disabled by default on new installations since 2.11. Use the Z2M settings interface where available; do not replace its entire YAML file. This permits external code to execute within the Z2M process, so review any other external files too.
+3. Start Z2M. Check loading logs and verify that the lock has the expected definition. Do not send test commands from the exposes page; use the HA dashboard after setup.
+
+References: [converters](https://www.zigbee2mqtt.io/advanced/more/external_converters.html), [extensions](https://www.zigbee2mqtt.io/information/external_extensions.html), [settings](https://www.zigbee2mqtt.io/guide/configuration/all-settings.html).
+
+## 2. Install the Home Assistant integration
+
+When a release is available, add [the project repository](https://github.com/redddcyclone/intelbras-mfr) as a custom integration in Marketplace (Settings > Marketplace) if it is not listed in the catalog. Choose the version matching the Z2M files. Legacy HACS uses the same format but has not been validated for this project.
+
+Manual alternative: copy `custom_components/intelbras_mfr/` from the repository or HA package into the HA configuration's `custom_components/` directory. Do not copy Z2M directories there. Restart HA. No manual helpers, scripts, YAML dashboards or HA `configuration.yaml` edits are required.
+
+## 3. Initial monitoring-only setup
+
+1. In Settings > Devices & services, accept Intelbras MFR discovery if it appears, or add the integration by name.
+2. Enter the Z2M base topic. Confirm the displayed IEEE address against the intended physical lock. The flow reads the inventory again before completion.
+3. The Intelbras MFR dashboard should appear automatically in the sidebar. Check battery, signal and availability when reported. Control commands are not enabled by initial setup.
+4. Check HA's general time zone. In integration options, allow transmission only after confirming physical identity and reviewing the inventory limits in the [user guide](usage.md#credential-capacity). For experimental models, leave transmission disabled until protocol compatibility and the intended operations have been evaluated.
+5. With the door in a safe condition, perform a supervised unlock and lock test. Wait for position confirmation; do not confuse last known position with a fresh report.
+
+## Existing credentials and migration
+
+The local people and credential registry is not a complete readout of the lock's internal database. A new installation does not automatically import existing registrations. Do not assume an ID absent from the dashboard is free on the lock. Do not enroll or remove credentials on a lock with existing credentials without a reconciliation plan and independent access. No validated public full migration workflow is available.
+
+Configuration protects the IEEE binding and does not allow transferring records to another lock. Disabling redundant entities is optional; check automation and dashboard dependencies first. Disabled entities can be enabled again in HA's entity list.
+
+## Update or restore
+
+- Read release notes, back up both environments, and complete or review pending operations before updating.
+- If the release changes Z2M components, stop Z2M, update converter and extension from the same package and restart it. For HA-only changes, do not restart Z2M unnecessarily. Update through Marketplace when available or replace the matching HA package files and restart HA.
+- Preserve `.storage`, history and Z2M recovery files. Do not delete runtime data to troubleshoot an update.
+- Refresh the browser. Verify availability, identity, history and supervised commands. On failure, disable transmission and stop testing.
+- Rolling back code does not undo physical operations. Restore only consistent backups after assessing physical changes since the backup. Never blindly restore the registry or retry inconclusive operations.
+
+
+See [Troubleshooting](troubleshooting.md) and [Security](security.md).

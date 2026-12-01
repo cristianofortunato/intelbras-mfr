@@ -1,0 +1,234 @@
+import * as fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname} from 'node:path';
+import {randomBytes} from 'node:crypto';
+import {MFR_MODELS, normalizedIeee, TEMPORARY_TX_LIMIT} from './common.mjs';
+
+const RECOVERY_MAX_AGE_MS = 180000;
+const RECOVERY_FILE = fileURLToPath(new URL('../../intelbras_mfr_confirmations.json', import.meta.url));
+const RECOVERY_EVENTS = new Set(['temporary_deleted', 'temporary_edited', 'temporary_created']);
+const RECOVERY_FIELDS = ['event','ieee_addr','observed_at','application_confirmed','operation_id','reference_id','credential_id'];
+
+function recoveryEvidence(event) {
+    if (!event || typeof event !== 'object' || !RECOVERY_EVENTS.has(event.event) ||
+        event.application_confirmed !== true || typeof event.ieee_addr !== 'string' || normalizedIeee(event.ieee_addr) !== event.ieee_addr ||
+        typeof event.operation_id !== 'string' || !/^[a-f0-9]{32}$/.test(event.operation_id) ||
+        typeof event.observed_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(event.observed_at) ||
+        !Number.isFinite(Date.parse(event.observed_at)) ||
+        ![event.reference_id,event.credential_id].every(v => Number.isInteger(v) && v>=1 && v<=65535)) return null;
+    return Object.fromEntries(RECOVERY_FIELDS.map(k => [k,event[k]]));
+}
+
+function recoveryFresh(event, now=Date.now()) {
+    const age=now-Date.parse(event.observed_at);
+    return age>=0 && age<=RECOVERY_MAX_AGE_MS;
+}
+
+function sameRecoveryEvidence(a,b) {
+    return RECOVERY_FIELDS.every(k => a[k]===b[k]);
+}
+
+// A bounded outbox holds correlated edit, revoke and scheduled creation evidence. It is not a TX journal.
+class ConfirmationOutbox {
+    constructor(path, logger) {
+        this.path=path;
+        this.logger=logger;
+        this.rows=new Map();
+        this.usable=true;
+    }
+    load() {
+        try {
+            const stat=fs.lstatSync(this.path);
+            if (!stat.isFile() || stat.size>65536) throw new Error('invalid outbox');
+            const data=JSON.parse(fs.readFileSync(this.path,'utf8'));
+            if (!Array.isArray(data) || data.length>TEMPORARY_TX_LIMIT) throw new Error('invalid outbox');
+            const seen=new Set();
+            for (const row of data) {
+                const event=recoveryEvidence(row?.event);
+                if (!event || Object.keys(row.event).length!==RECOVERY_FIELDS.length ||
+                    Object.keys(row).length!==3 || !MFR_MODELS.has(row.model) ||
+                    typeof row.base!=='string' || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(row.base) ||
+                    seen.has(event.operation_id)) throw new Error('invalid outbox');
+                seen.add(event.operation_id);
+                if (recoveryFresh(event)) this.rows.set(event.operation_id,{event,model:row.model,base:row.base});
+            }
+            if (this.rows.size!==data.length) this.save();
+        } catch (error) {
+            if (error?.code==='ENOENT') return;
+            this.rows.clear();
+            this.usable=false;
+            this.logger.warn?.('[MFR] Confirmation recovery storage unavailable');
+        }
+    }
+    save() {
+        if (!this.usable) return false;
+        const temp=this.path+'.'+randomBytes(8).toString('hex')+'.tmp';
+        let fd;
+        try {
+            fd=fs.openSync(temp,'wx',0o600);
+            fs.writeFileSync(fd,JSON.stringify([...this.rows.values()]),'utf8');
+            fs.fsyncSync(fd);
+            fs.closeSync(fd); fd=undefined;
+            fs.renameSync(temp,this.path);
+            if (process.platform!=='win32') {
+                const dir=fs.openSync(dirname(this.path),'r');
+                try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+            }
+            return true;
+        } catch (_) {
+            this.usable=false;
+            this.logger.warn?.('[MFR] Confirmation recovery storage unavailable');
+            return false;
+        } finally {
+            if (fd!==undefined) try { fs.closeSync(fd); } catch (_) {}
+            try { fs.unlinkSync(temp); } catch (_) {}
+        }
+    }
+    prune(base,ieee,model) {
+        let changed=false;
+        for (const [key,row] of this.rows) {
+            if (!recoveryFresh(row.event) || row.base!==base ||
+                (ieee && (row.event.ieee_addr!==ieee || row.model!==model))) {
+                this.rows.delete(key); changed=true;
+            }
+        }
+        if (changed) this.save();
+    }
+    add(event,model,base,creationMode=null) {
+        if (event?.event==='temporary_created' && creationMode!=='scheduled') return;
+        const evidence=recoveryEvidence(event);
+        if (!this.usable || !evidence || !recoveryFresh(evidence) || !MFR_MODELS.has(model) || !base) return;
+        this.prune(base,evidence.ieee_addr,model);
+        if (!this.usable || this.rows.has(evidence.operation_id) || this.rows.size>=TEMPORARY_TX_LIMIT) return;
+        this.rows.set(evidence.operation_id,{event:evidence,model,base});
+        this.save();
+    }
+    acknowledge(event,base,ieee,model) {
+        const evidence=recoveryEvidence(event);
+        const row=evidence && this.rows.get(evidence.operation_id);
+        if (!this.usable || !row || row.base!==base || row.model!==model ||
+            row.event.ieee_addr!==ieee || !sameRecoveryEvidence(row.event,evidence)) return;
+        this.rows.delete(evidence.operation_id);
+        this.save();
+    }
+}
+
+const ACCESS_FILE = fileURLToPath(new URL('../../intelbras_mfr_access_outbox.json', import.meta.url));
+const ACCESS_MAX_AGE = 24 * 60 * 60 * 1000;
+const ACCESS_LIMIT = 1024;
+const ACCESS_METHODS = new Set(['inside','fingerprint','pin','temporary_pin','administrator_pin','remote']);
+const ACCESS_FIELDS = ['ieee_addr','observed_at','event','method','access_ref_be32','credential_id'];
+function accessEvidence(event) {
+    if (!event || typeof event !== 'object' || Array.isArray(event) ||
+        Object.keys(event).some(k => !ACCESS_FIELDS.includes(k)) ||
+        event.event !== 'access' || !ACCESS_METHODS.has(event.method) ||
+        !event.ieee_addr || normalizedIeee(event.ieee_addr) !== event.ieee_addr ||
+        typeof event.observed_at !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(event.observed_at) ||
+        !Number.isFinite(Date.parse(event.observed_at))) return null;
+    for (const [k,max] of [['credential_id',65535],['access_ref_be32',0xffffffff]]) {
+        if (k in event && (!Number.isInteger(event[k]) || event[k]<0 || event[k]>max)) return null;
+    }
+    return Object.fromEntries(ACCESS_FIELDS.filter(k => k in event).map(k => [k,event[k]]));
+}
+function accessKey(event) {
+    return JSON.stringify([event.ieee_addr,event.observed_at,event.method,event.credential_id||0]);
+}
+function accessFresh(event, now=Date.now()) {
+    const age=now-Date.parse(event.observed_at);
+    return age>=0 && age<=ACCESS_MAX_AGE;
+}
+function accessBase(base) {
+    return typeof base==='string' && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(base);
+}
+// A receive-only, bounded queue. It cannot contain radio commands or PIN values.
+class AccessOutbox {
+    constructor(path,logger) {
+        this.path=path; this.logger=logger; this.rows=new Map(); this.usable=true;
+        this.fullWarned=false;
+    }
+    fault() {
+        this.usable=false;
+        this.logger.warn?.('[MFR] Access recovery storage unavailable; live delivery continues');
+        return false;
+    }
+    load() {
+        try {
+            const stat=fs.lstatSync(this.path);
+            if (!stat.isFile() || stat.size>1024*1024) throw new Error('invalid access outbox');
+            const data=JSON.parse(fs.readFileSync(this.path,'utf8'));
+            if (!Array.isArray(data) || data.length>ACCESS_LIMIT) throw new Error('invalid access outbox');
+            for (const row of data) {
+                const event=accessEvidence(row?.event);
+                if (!event || Object.keys(row).length!==3 || !MFR_MODELS.has(row.model) || !accessBase(row.base))
+                    throw new Error('invalid access outbox row');
+                const key=accessKey(event);
+                if (this.rows.has(key)) throw new Error('duplicate access outbox row');
+                this.rows.set(key,{event,model:row.model,base:row.base});
+            }
+            this.prune();
+        } catch (error) {
+            if (error?.code==='ENOENT') return;
+            this.rows.clear(); this.fault();
+        }
+    }
+    save() {
+        if (!this.usable) return false;
+        const temp=this.path+'.'+randomBytes(8).toString('hex')+'.tmp';
+        let fd;
+        try {
+            fd=fs.openSync(temp,'wx',0o600);
+            fs.writeFileSync(fd,JSON.stringify([...this.rows.values()]),'utf8');
+            fs.fsyncSync(fd); fs.closeSync(fd); fd=undefined;
+            fs.renameSync(temp,this.path);
+            if (process.platform!=='win32') {
+                const dir=fs.openSync(dirname(this.path),'r');
+                try { fs.fsyncSync(dir); } finally { fs.closeSync(dir); }
+            }
+            return true;
+        } catch (_) { return this.fault(); }
+        finally {
+            if (fd!==undefined) try { fs.closeSync(fd); } catch (_) {}
+            try { fs.unlinkSync(temp); } catch (_) {}
+        }
+    }
+    prune(now=Date.now()) {
+        if (!this.usable) return;
+        let expired=0;
+        for (const [key,row] of this.rows) {
+            // Keep future-dated rows until their clock is valid again.
+            if (now-Date.parse(row.event.observed_at)>ACCESS_MAX_AGE) {
+                this.rows.delete(key); expired++;
+            }
+        }
+        if (expired) {
+            this.logger.warn?.(`[MFR] ${expired} unacknowledged access event(s) expired`);
+            this.save();
+        }
+        if (this.rows.size<ACCESS_LIMIT) this.fullWarned=false;
+    }
+    add(raw,model,base) {
+        const event=accessEvidence(raw);
+        if (!this.usable || !event || !MFR_MODELS.has(model) || !accessBase(base) || !accessFresh(event)) return false;
+        this.prune();
+        const key=accessKey(event);
+        if (this.rows.has(key)) return true;
+        if (this.rows.size>=ACCESS_LIMIT) {
+            if (!this.fullWarned) this.logger.warn?.('[MFR] Access recovery queue full; live delivery continues');
+            this.fullWarned=true; return false;
+        }
+        this.rows.set(key,{event,model,base});
+        return this.save();
+    }
+    acknowledge(envelope,base,ieee,model) {
+        const event=accessEvidence(envelope?.event);
+        if (!this.usable || !event || envelope.model_id!==model || Object.keys(envelope).length!==2) return false;
+        const key=accessKey(event), row=this.rows.get(key);
+        if (!row || row.base!==base || row.model!==model || event.ieee_addr!==ieee ||
+            JSON.stringify(event)!==JSON.stringify(row.event)) return false;
+        this.rows.delete(key);
+        return this.save();
+    }
+}
+
+export {ConfirmationOutbox, AccessOutbox, RECOVERY_FILE, ACCESS_FILE, RECOVERY_FIELDS, recoveryFresh, accessFresh};

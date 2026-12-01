@@ -1,0 +1,255 @@
+{
+  "title": "Intelbras MFR",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurar a fechadura Intelbras",
+        "description": "Informe apenas o prefixo MQTT do Zigbee2MQTT. A integração encontra a fechadura e solicita confirmação. Nenhum comando é enviado.",
+        "data": {
+          "base_topic": "Prefixo MQTT do Zigbee2MQTT"
+        }
+      },
+      "confirm": {
+        "title": "Fechadura Intelbras encontrada",
+        "description": "Fechadura encontrada no prefixo {base} ({ieee}). Confirme para adicionar em modo de monitoramento, sem transmitir comandos."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "A integração já está configurada.",
+      "already_configured": "A integração já foi adicionada.",
+      "no_unique_compatible_lock": "Nenhuma fechadura compatível única encontrada. Se necessário, adicione a integração manualmente."
+    },
+    "error": {
+      "invalid_input": "Prefixo MQTT ou endereço IEEE inválido.",
+      "mqtt_unavailable": "Cliente MQTT indisponível.",
+      "inventory_timeout": "Inventário não recebido. Confira o prefixo MQTT e o Zigbee2MQTT.",
+      "invalid_inventory": "Inventário inválido ou nomes MQTT conflitantes.",
+      "no_compatible_lock": "Nenhuma fechadura compatível encontrada.",
+      "multiple_compatible_locks": "Mais de uma fechadura compatível na rede. O transporte atual suporta somente uma.",
+      "configured_ieee_not_found": "A fechadura vinculada não foi encontrada.",
+      "awaiting_inventory": "Inventário não recebido.",
+      "identity_change": "Não é permitido associar os cadastros existentes a outra fechadura.",
+      "identity_unbound": "Confirme primeiro o IEEE da fechadura no prefixo atual."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configurações da fechadura",
+        "description": "Uma fechadura compatível por rede Zigbee2MQTT. O IEEE vinculado protege os cadastros existentes. A transmissão exige autorização explícita.",
+        "data": {
+          "base_topic": "Prefixo MQTT do Zigbee2MQTT",
+          "ieee_addr": "Endereço IEEE vinculado",
+          "allow_transmit": "Autorizar transmissão de comandos",
+          "operator_user_ids": "Usuários autorizados a usar a fechadura",
+          "disable_redundant_entities": "Desativar entidades duplicadas da fechadura"
+        },
+        "data_description": {
+          "base_topic": "Normalmente zigbee2mqtt, sem barra ao final.",
+          "ieee_addr": "Identidade física vinculada; não altere para outra fechadura.",
+          "allow_transmit": "Permite controle remoto e operações de cadastro sujeitas aos intertravamentos.",
+          "operator_user_ids": "Usuários comuns selecionados podem trancar, destrancar e gerenciar todas as senhas temporárias. Pessoas, credenciais permanentes e ajustes continuam exclusivos de administradores.",
+          "disable_redundant_entities": "Desativa somente as entidades antigas que possuem substituição nesta integração. O histórico é preservado. Confira antes se suas automações e painéis usam essas entidades antigas. Você pode reativá-las na lista de entidades do Home Assistant."
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Prefixo MQTT ou endereço IEEE inválido.",
+      "mqtt_unavailable": "Cliente MQTT indisponível.",
+      "inventory_timeout": "Inventário não recebido. Confira o prefixo MQTT e o Zigbee2MQTT.",
+      "invalid_inventory": "Inventário inválido ou nomes MQTT conflitantes.",
+      "no_compatible_lock": "Nenhuma fechadura compatível encontrada.",
+      "multiple_compatible_locks": "Mais de uma fechadura compatível na rede. O transporte atual suporta somente uma.",
+      "configured_ieee_not_found": "A fechadura vinculada não foi encontrada.",
+      "awaiting_inventory": "Inventário não recebido.",
+      "identity_change": "Não é permitido associar os cadastros existentes a outra fechadura.",
+      "identity_unbound": "Confirme primeiro o IEEE da fechadura no prefixo atual.",
+      "cleanup_route_changed": "Salve a mudança de conexão antes de desativar as entidades duplicadas.",
+      "cleanup_changed": "A lista de entidades mudou ou a fechadura está indisponível. Confira e tente novamente.",
+      "cleanup_interrupted": "Não foi possível concluir. Algumas entidades podem ter sido desativadas. Confira a lista de entidades antes de tentar novamente."
+    }
+  },
+  "entity": {
+    "lock": {
+      "lock": {
+        "state_attributes": {
+          "mfr_routing_status": {
+            "name": "Disponibilidade do destino",
+            "state": {
+              "ready": "Destino identificado",
+              "awaiting_inventory": "Aguardando descoberta",
+              "invalid_inventory": "Inventário inválido",
+              "configured_ieee_not_found": "Endereço configurado não encontrado",
+              "no_compatible_lock": "Nenhuma fechadura compatível",
+              "multiple_compatible_locks": "Mais de uma fechadura compatível na rede"
+            }
+          },
+          "mfr_ieee_address": {
+            "name": "Endereço IEEE"
+          },
+          "mfr_friendly_name": {
+            "name": "Nome no Zigbee2MQTT"
+          },
+          "mfr_state_source": {
+            "name": "Origem da informação de posição",
+            "state": {
+              "restored": "Armazenamento local",
+              "mqtt_retained": "Mensagem MQTT retida",
+              "mqtt_cached": "Estado MQTT em cache",
+              "stale": "Informação anterior à desconexão",
+              "mqtt_report": "Relatório recebido via MQTT"
+            }
+          },
+          "mfr_last_known_state": {
+            "name": "Última posição conhecida",
+            "state": {
+              "locked": "Trancada",
+              "unlocked": "Destrancada",
+              "jammed": "Lingueta bloqueada",
+              "unknown": "Desconhecida"
+            }
+          },
+          "mfr_bridge_state": {
+            "name": "Conexão do Zigbee2MQTT",
+            "state": {
+              "online": "Conectado",
+              "offline": "Desconectado",
+              "unknown": "Desconhecido"
+            }
+          },
+          "mfr_broker_connected": {
+            "name": "Conexão com o broker MQTT"
+          },
+          "mfr_state_reported_at": {
+            "name": "Última atualização da posição"
+          },
+          "mfr_state_restored": {
+            "name": "Posição recuperada do armazenamento"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Bateria"
+      },
+      "linkquality": {
+        "name": "Qualidade do sinal Zigbee (LQI)"
+      },
+      "rssi": {
+        "name": "Intensidade do sinal (RSSI)"
+      },
+      "volume": {
+        "name": "Volume confirmado"
+      },
+      "clock_drift": {
+        "name": "Desvio do relógio da fechadura",
+        "state_attributes": {
+          "diagnostic_kind": {
+            "name": "Tipo de diagnóstico"
+          },
+          "observed_at": {
+            "name": "Horário da observação"
+          },
+          "drift_seconds": {
+            "name": "Desvio do relógio"
+          },
+          "clock_local_epoch": {
+            "name": "Timestamp local da fechadura"
+          },
+          "expected_local_epoch": {
+            "name": "Timestamp local de referência"
+          },
+          "time_zone": {
+            "name": "Fuso horário"
+          },
+          "time_zone_source": {
+            "name": "Origem do fuso horário"
+          },
+          "timezone_offset_seconds": {
+            "name": "Diferença em relação ao UTC (segundos)"
+          },
+          "within_15_seconds": {
+            "name": "Dentro de 15 segundos"
+          },
+          "recent_sync_request": {
+            "name": "Pedido de sincronização recente"
+          },
+          "expected_time_zone": {
+            "name": "Fuso horário esperado"
+          },
+          "reference_valid": {
+            "name": "Referência de horário válida"
+          },
+          "rtc_confirmed": {
+            "name": "Ajuste do relógio confirmado"
+          }
+        }
+      }
+    },
+    "switch": {
+      "alert_tamper": {
+        "name": "Aviso de possível arrombamento"
+      },
+      "alert_jammed": {
+        "name": "Aviso de lingueta bloqueada"
+      },
+      "alert_repeated_failures": {
+        "name": "Aviso de falhas consecutivas de acesso"
+      },
+      "alert_low_battery": {
+        "name": "Aviso de bateria baixa"
+      },
+      "alert_each_access": {
+        "name": "Aviso a cada acesso real"
+      }
+    },
+    "number": {
+      "alert_battery_threshold": {
+        "name": "Limiar do aviso de bateria"
+      }
+    },
+    "event": {
+      "access": {
+        "name": "Acesso",
+        "state_attributes": {
+          "event_type": {
+            "name": "Tipo de acesso",
+            "state": {
+              "inside": "Fechadura aberta por dentro",
+              "fingerprint": "Biometria",
+              "pin": "Senha pessoal",
+              "temporary_pin": "Senha temporária",
+              "administrator_pin": "Senha de administrador",
+              "remote": "Abertura remota",
+              "unknown": "Método desconhecido"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "lock_unavailable": {
+      "message": "Integração indisponível; comando cancelado."
+    },
+    "lock_transmission_disabled": {
+      "message": "Transmissão desabilitada nas opções da integração."
+    },
+    "lock_administrative_block": {
+      "message": "Operação administrativa pendente ou armazenamento não verificado; controle remoto bloqueado."
+    },
+    "lock_busy": {
+      "message": "Outra operação está em andamento."
+    },
+    "lock_position_timeout": {
+      "message": "A fechadura não confirmou a posição solicitada. Verifique a comunicação."
+    },
+    "lock_connection_interrupted": {
+      "message": "Comunicação interrompida. Não foi possível confirmar a operação."
+    },
+    "lock_jammed": {
+      "message": "Falha no travamento. Verifique a fechadura."
+    }
+  }
+}

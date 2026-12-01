@@ -1,0 +1,303 @@
+/* External converter for supported REXENSE lock definitions. Proprietary operations require the armed EP0 extension; telemetry is passive. */
+import {presets as e, access as ea} from 'zigbee-herdsman-converters/lib/exposes';
+const LOCK_IEEE_RE = /^0x[0-9a-f]{16}$/i; // Only matched REXENSE lock devices
+// Read standard Zigbee diagnostic reports, unrelated to proprietary EP0 transport.
+// This is the RSSI measured/reported by the lock, NOT coordinator LQI.
+const lastMessageRssi = {
+    cluster: 'haDiagnostic',
+    type: ['attributeReport', 'readResponse'],
+    convert: (_model, msg) => {
+        const value = msg?.data?.lastMessageRssi ?? msg?.data?.[0x011d];
+        if (!Number.isInteger(value) || value < -128 || value > 0) return;
+        return {mfr_last_message_rssi: value};
+    },
+};
+
+/* Standard battery reports use half-percent units. Reject unknown or out-of-range readings; proprietary battery reports are handled by the extension. */
+const batteryPercentage = {
+    cluster: 'genPowerCfg',
+    type: ['attributeReport', 'readResponse'],
+    convert: (_model, msg) => {
+        const value = msg?.data?.batteryPercentageRemaining ?? msg?.data?.[0x0021];
+        if (!Number.isInteger(value) || value < 0 || value > 200) return;
+        return {battery: value / 2};
+    },
+};
+
+const t = {profileId: 0x0000, clusterId: 0x0FA0, sourceEndpoint: 0, destinationEndpoint: 0};
+function assertTarget(meta) {
+    const device = meta?.device;
+    // Device identity is matched by the converter fingerprint (model/manufacturer),
+    // not by a hardcoded owner's IEEE. Reject malformed device metadata.
+    const ieeeAddr = device?.ieeeAddr?.toLowerCase();
+    if (!ieeeAddr || !LOCK_IEEE_RE.test(ieeeAddr) ||
+        !Number.isInteger(device.networkAddress)) throw new Error('MFR: invalid target device');
+    return {ieeeAddr, networkAddress: device.networkAddress, ...t};
+}
+function getBridge() {
+    const b = globalThis.__INTELBRAS_MFR_APS_BRIDGE__;
+    if (!b) throw new Error('MFR: external extension intelbras_mfr-aps unavailable; no frames sent');
+    return b;
+}
+function validateId(v) {
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 65535) {
+        throw new Error('MFR: user ID must be an integer from 1 to 65535');
+    }
+    return v;
+}
+function command(key, fn) {
+    return {key: [key], convertSet: async (_, _key, value, meta) => {
+        // Z2M frontend sometimes clears another expose in the same interaction.
+        // Null/empty is a UI clear, not a command. Never arm or transmit for it.
+        if (value == null || value === '') return;
+        const target = assertTarget(meta), b = getBridge();
+        if (typeof b[fn] !== 'function') throw new Error(`MFR: ${fn} not available`);
+        const r = await b[fn]({...target, userId: validateId(value)});
+        if (r?.transportAccepted !== true) throw new Error(`MFR: ${fn} was not accepted by the local transport`);
+        return; // Do not reflect command as a created user/credential
+    }};
+}
+/** Registry transactions carry an operation ID for create/enrollment. */
+const txnCommandV461 = {key:['mfr_txn_command'], convertSet: async (_, _key, value, meta) => {
+    if (value == null || value === '') return;
+    if (typeof value !== 'string' || value.length > 480) throw new Error('MFR: txn must be JSON string');
+    let p;
+    try { p=JSON.parse(value); } catch { throw new Error('MFR: invalid transaction JSON'); }
+    if (!p || Array.isArray(p) || typeof p !== 'object' ||
+        !(Object.keys(p).sort().join(',') === 'operation,operation_id,user_id' ||
+          (p.operation === 'createUser' && p.profile && typeof p.profile === 'object' && !Array.isArray(p.profile) &&
+           Object.keys(p).sort().join(',') === 'operation,operation_id,profile,user_id')) ||
+        !['createUser','enrollBio','enrollPin'].includes(p.operation) ||
+        typeof p.operation_id !== 'string' || !/^[a-f0-9]{32}$/.test(p.operation_id))
+        throw new Error('MFR: operation, operation_id (UUID hex), user_id required');
+    const target=assertTarget(meta), b=getBridge(), userId=validateId(p.user_id);
+    if (typeof b[p.operation] !== 'function') throw new Error('MFR: bridge action unavailable');
+    let r;
+    try {
+        r=await b[p.operation]({...target,userId,operationId:p.operation_id,
+            ...(p.profile ? {profile:p.profile} : {})});
+    } catch(err) {
+        await b.disarm?.();
+        throw err;
+    }
+    if (r?.transportAccepted !== true) throw new Error('MFR: local transport refused transaction');
+}};
+/* Policy changes require a correlated operation and explicit installation timezone. */
+const clockSyncTZV48={key:['mfr_clock_sync_tz'],convertSet:async (_, _key, value, meta)=>{
+    if (value == null || value === '') return;
+    const target=assertTarget(meta),b=getBridge();
+    // A failed validation MUST consume the arm issued by HA immediately prior;
+    // never leave an armed sender ready for an unrelated operation.
+    try {
+        if (typeof value !== 'string' || value.length > 128) throw new Error('MFR: clock zone must be a JSON string');
+        let p; try {p=JSON.parse(value);}catch {throw new Error('MFR: invalid clock zone JSON');}
+        if (!p || typeof p !== 'object' || Array.isArray(p) ||
+            Object.keys(p).join(',') !== 'time_zone' ||
+            typeof p.time_zone!=='string' || p.time_zone.length>64 ||
+            !/^[A-Za-z0-9_+./-]+$/.test(p.time_zone))
+            throw new Error('MFR: expected exactly time_zone as an IANA identifier');
+        try { new Intl.DateTimeFormat('en-US',{timeZone:p.time_zone}); }
+        catch { throw new Error('MFR: unknown time_zone'); }
+        if (typeof b.syncClock !== 'function') throw new Error('MFR: clock sync bridge unavailable');
+        const r=await b.syncClock({...target,timeZone:p.time_zone});
+        if (r?.transportAccepted !== true) throw new Error('MFR: clock sync not accepted by the local transport');
+    } catch (err) {
+        await b.disarm?.();
+        throw err;
+    }
+}};
+/* Temporary credentials use correlated requests. Never log or publish the PIN back. */
+function temporaryActionV49(key,bridgeAction,deleting,editing=false) {
+ return {key:[key],convertSet:async (_,_key,value,meta)=>{
+    if (value==null || value==='') return;
+    const target=assertTarget(meta),bridge=getBridge();
+    try {
+      if (typeof value!=='string' || value.length>1024) throw Error('MFR: invalid temporary request');
+      let p;try{p=JSON.parse(value);}catch{throw Error('MFR: invalid temporary JSON');}
+      const expectedKeys = (!deleting && !editing && Object.hasOwn(p ?? {}, 'time_zone'))
+          ? 'operation_id,profile,time_zone' : 'operation_id,profile';
+      if (!p || typeof p!=='object' || Array.isArray(p) ||
+          Object.keys(p).sort().join(',')!==expectedKeys ||
+          typeof p.operation_id!=='string' || !/^[a-f0-9]{32}$/.test(p.operation_id) ||
+          !p.profile || typeof p.profile!=='object' || Array.isArray(p.profile))
+          throw Error('MFR: temporary requires operation_id and profile');
+      const x=p.profile;
+      const keys=Object.keys(x).sort().join(',');
+      if (deleting && keys!=='credential_id,reference_id') throw Error('MFR: invalid temporary deletion fields');
+      if (editing && keys!=='credential_id,days_mask,end_epoch,from_hh,from_mm,mode,pin,reference_id,start_epoch,to_hh,to_mm')
+          throw Error('MFR: invalid temporary edit fields');
+      if (!deleting && !editing && keys!=='days_mask,end_epoch,from_hh,from_mm,mode,pin,reference_id,start_epoch,to_hh,to_mm')
+          throw Error('MFR: invalid temporary creation fields');
+      if (!Number.isInteger(x.reference_id) || x.reference_id<1 || x.reference_id>65535)
+          throw Error('MFR: invalid temporary reference');
+      if ((deleting || editing) ? (!Number.isInteger(x.credential_id)||x.credential_id<1||x.credential_id>65535) :
+          (typeof x.pin!=='string'||!/^[0-9]{6}$/.test(x.pin)||!['one_time','scheduled'].includes(x.mode)))
+          throw Error('MFR: invalid temporary credential');
+      if (editing && (x.mode!=='scheduled' || typeof x.pin!=='string' || !/^[0-9]{6}$/.test(x.pin)))
+          throw Error('MFR: editing requires original 6-digit scheduled PIN');
+      // Without an explicit installation timezone, omit the automatic clock follow-up.
+      if (!deleting && !editing && p.time_zone !== undefined) {
+          if (typeof p.time_zone !== 'string' || p.time_zone.length > 64 ||
+              !/^[A-Za-z0-9_+./-]+$/.test(p.time_zone)) throw Error('MFR: invalid time_zone');
+          try { new Intl.DateTimeFormat('en-US',{timeZone:p.time_zone}); }
+          catch { throw Error('MFR: unknown time_zone'); }
+      }
+      if (typeof bridge[bridgeAction]!=='function') throw Error('MFR: temporary bridge not installed');
+      let r;
+      try {
+          r=await bridge[bridgeAction]({...target,operationId:p.operation_id,profile:x,
+              ...(!deleting && !editing && p.time_zone ? {timeZone:p.time_zone} : {})});
+      } catch {
+          // Adapter exceptions can contain the original request. Do not attach a cause.
+          throw Error('MFR: temporary transport failed or uncertain; inspect Registry, do not retry');
+      }
+      if (r?.transportAccepted!==true) throw Error('MFR: temporary transport not accepted');
+    }catch(err) {
+      try {await bridge.disarm?.();} catch { /* never expose disarm exception payload */ }
+      throw err;
+    }
+ }};
+}
+const tempCreateV49=temporaryActionV49('mfr_temporary_create_v49','temporaryCreateV49',false);
+const tempDeleteV49=temporaryActionV49('mfr_temporary_delete_v49','temporaryDeleteV49',true);
+const tempEditV509=temporaryActionV49('mfr_temporary_edit_v509','temporaryEditV509',false,true);
+const userPolicyEditV47={key:['mfr_user_policy_edit'],convertSet:async (_, _key, value, meta)=>{
+    if (value == null || value === '') return;
+    if (typeof value !== 'string' || value.length > 480) throw new Error('MFR: CE must be JSON string');
+    let p; try {p=JSON.parse(value);} catch {throw new Error('MFR: invalid CE JSON');}
+    if (!p || typeof p !== 'object' || Array.isArray(p) ||
+        Object.keys(p).sort().join(',') !== 'operation_id,profile,user_id' ||
+        typeof p.operation_id!=='string' || !/^[a-f0-9]{32}$/.test(p.operation_id))
+        throw new Error('MFR: CE requires exactly operation_id, profile, user_id');
+    const target=assertTarget(meta), b=getBridge(), userId=validateId(p.user_id);
+    if (typeof b.editUserPolicy !== 'function') throw new Error('MFR: CE extension unavailable');
+    const r=await b.editUserPolicy({...target,userId,operationId:p.operation_id,profile:p.profile});
+    if (r?.transportAccepted !== true) throw new Error('MFR: CE rejected by local transport');
+}};
+/* One-shot credential removal using Registry-selected identities. */
+const removeCredential = {key:['mfr_credential_delete'], convertSet: async (_, _key, value, meta) => {
+    if (value == null || value === '') return;
+    if (typeof value !== 'string' || value.length > 160) throw new Error('MFR: invalid credential removal payload');
+    let p;
+    try { p=JSON.parse(value); } catch { throw new Error('MFR: invalid credential removal JSON'); }
+    if (!p || Array.isArray(p) || typeof p !== 'object' ||
+        Object.keys(p).sort().join(',') !== 'credential_id,kind,user_id') {
+        throw new Error('MFR: expected only user_id, credential_id and kind');
+    }
+    const userId=validateId(p.user_id), credentialId=validateId(p.credential_id);
+    if (!['bio','pin'].includes(p.kind)) throw new Error('MFR: credential kind must be bio or pin');
+    const target=assertTarget(meta), bridge=getBridge();
+    if (typeof bridge.deleteCredential !== 'function') throw new Error('MFR: credential removal unavailable');
+    const r=await bridge.deleteCredential({...target,userId,credentialId,kind:p.kind});
+    if (r?.transportAccepted !== true) throw new Error('MFR: credential removal not accepted by local transport');
+    // Application confirmation arrives separately on intelbras_mfr/credential_delete_confirmed.
+}};
+/* Cancellation closes an existing enrollment; it is not enrollment success. */
+const cancelEnrollment = {key:['mfr_enroll_cancel'], convertSet: async (_, _key, value, meta) => {
+    if (value == null || value === '') return;
+    if (typeof value !== 'string' || value.length > 120) throw new Error('MFR: cancel must be JSON string');
+    let p;
+    try { p=JSON.parse(value); } catch { throw new Error('MFR: invalid enrollment cancel JSON'); }
+    if (!p || typeof p !== 'object' || Array.isArray(p) ||
+        Object.keys(p).sort().join(',') !== 'kind,user_id' || !['bio','pin'].includes(p.kind)) {
+        throw new Error('MFR: cancel expects exactly user_id and kind (bio|pin)');
+    }
+    const target=assertTarget(meta), b=getBridge();
+    if (typeof b.cancelEnrollment !== 'function') throw new Error('MFR: enrollment cancel unavailable');
+    const r=await b.cancelEnrollment({...target,userId:validateId(p.user_id),kind:p.kind});
+    if (r?.transportAccepted !== true) throw new Error('MFR: enrollment cancel not accepted locally');
+    // RX36/FE is a separate read-only report; never declare cancellation done from local transport acceptance.
+}};
+const volume = {key: ['mfr_volume_set'], convertSet: async (_, _key, value, meta) => {
+    // A value of zero is a REAL command. Only null/empty mean a UI reset.
+    if (value == null || value === '') return;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 5) {
+        throw new Error('MFR: volume must be an integer 0..5');
+    }
+    const target=assertTarget(meta), b=getBridge();
+    if (typeof b.setVolume !== 'function') throw new Error('MFR: setVolume unavailable');
+    const result=await b.setVolume({...target,volume:value});
+    if (result?.transportAccepted !== true) throw new Error('MFR: volume request not accepted locally');
+    return; // Wait for D3 lock echo, do not optimistically report.
+}};
+// Deliberately numeric one-shot actions, NOT optimistic switches, so the UI
+// cannot accidentally treat a delivered MQTT message as a lock-state reading.
+function remoteAction(key, bridgeAction) {
+    return {key:[key], convertSet:async (_, _key, value, meta) => {
+        if (value == null || value === '') return;
+        if (value !== 1) throw new Error(`MFR: ${key} requires numeric value 1 (one-shot)`);
+        const target=assertTarget(meta), b=getBridge();
+        if (typeof b[bridgeAction] !== 'function') throw new Error(`MFR: ${bridgeAction} unavailable`);
+        const r=await b[bridgeAction](target);
+        if (r?.transportAccepted !== true) throw new Error('MFR: remote request was not accepted locally');
+        // Never publish an optimistic locked/unlocked state from a command.
+    }};
+}
+const arm = {key: ['mfr_arm'], convertSet: async (_, _key, value, meta) => {
+    if (value == null || value === '') return;
+    const target = assertTarget(meta);
+    if (value !== 1) throw new Error('MFR: arm accepts only 1');
+    await getBridge().arm(target);
+    return;
+}};
+// Every rejected non-empty command invalidates any outstanding arm, including
+// errors that occur before obtaining the bridge or validating a target.
+function failClosed(converter) {
+    const original = converter.convertSet;
+    return {...converter, convertSet: async (...args) => {
+        try { return await original(...args); }
+        catch (error) {
+            try { await globalThis.__INTELBRAS_MFR_APS_BRIDGE__?.disarm?.(); } catch { /* preserve original error */ }
+            throw error;
+        }
+    }};
+}
+// WindFront Dashboard derives its captions from expose.name, not label.
+// Keep the existing MQTT property and change only the capability name.
+function publicName(expose, name) {
+    expose.name = name;
+    return expose;
+}
+function definition(modelID, model) {
+    return {
+        fingerprint: [{modelID, manufacturerName: 'REXENSE'}],
+        model, vendor: 'Intelbras',
+        // The native integration provides these telemetry entities. MQTT consumers
+        // and the Zigbee2MQTT interface remain available independently of discovery.
+        meta: {overrideHaDiscoveryPayload: (payload) => { payload.enabled_by_default = false; }},
+        ...(modelID === '4UYLTLTE' ? {icon: 'device_icons/mfr3000v.png'} : {}),
+        description: 'Fechadura digital com biometria, senha e conectividade Zigbee',
+        fromZigbee: [lastMessageRssi, batteryPercentage],
+        toZigbee: [arm, txnCommandV461, userPolicyEditV47, clockSyncTZV48, tempCreateV49, tempDeleteV49, tempEditV509, command('mfr_user_delete','deleteUser'), removeCredential, cancelEnrollment, volume, remoteAction('mfr_remote_unlock','remoteUnlock'), remoteAction('mfr_remote_lock','remoteLock')].map(failClosed),
+        // Public UI: telemetry only. Existing MQTT command keys remain in
+        // toZigbee for the HA Registry and its authorization/correlation flow.
+        // Omitting an expose is presentation, NOT MQTT access control.
+        exposes: [
+            publicName(e.enum('mfr_lock_state', ea.STATE, ['locked','unlocked','jammed'])
+                .withLabel('Estado da trava')
+                .withDescription('Última posição informada pela fechadura; não indica se a porta está aberta ou fechada.'), 'lock_state'),
+            e.battery().withLabel('Bateria')
+                .withDescription('Último percentual de bateria informado pela fechadura.'),
+            publicName(e.numeric('mfr_volume_reported', ea.STATE).withValueMin(0).withValueMax(5)
+                .withLabel('Volume confirmado')
+                .withDescription('Último nível de volume confirmado pela fechadura, de 0 a 5.'), 'volume'),
+            publicName(e.enum('mfr_last_access_method', ea.STATE, ['inside','fingerprint','pin','temporary_pin','administrator_pin','remote'])
+                .withLabel('Último método de acesso')
+                .withDescription('Método utilizado no último acesso registrado.'), 'last_access_method'),
+            publicName(e.numeric('mfr_last_message_rssi', ea.STATE).withUnit('dBm').withValueMin(-128).withValueMax(0)
+                .withLabel('Sinal recebido (RSSI)')
+                .withDescription('Intensidade do sinal recebido pela fechadura.'), 'last_message_rssi'),
+            publicName(e.text('mfr_observed_at', ea.STATE).withLabel('Último evento observado')
+                .withDescription('Horário do último evento proprietário recebido; não é uma consulta ao estado atual.'), 'last_event'),
+        ],
+    };
+}
+
+// Same implementation and command contract for all definitions. Only MFR 3000 V
+// has been validated on hardware; compatibility of the others is unverified.
+export default [
+    definition('4UYLTLTE', 'MFR 3000 V'),
+    definition('gfj5esbz', 'MFR 1001'),
+    definition('w1ulysrx', 'MFR 4000'),
+    definition('LC0001', 'MFR 7000'),
+];

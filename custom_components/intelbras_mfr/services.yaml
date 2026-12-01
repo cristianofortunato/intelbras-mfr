@@ -1,0 +1,569 @@
+lock_reset_mark:
+  name: "Registrar restauração de fábrica"
+  description: Use somente após confirmar que os cadastros foram apagados fisicamente. Novo pareamento ou reinício não comprova restauração. Preserva o histórico e marca os acessos para recadastro. Não envia comandos nem exclui dados.
+  fields:
+    confirmation:
+      name: "Confirmação"
+      required: true
+      selector: {text: {}}
+list_registry:
+  name: "Consultar inventário de pessoas e credenciais"
+  description: Consulta nomes, vínculos e histórico dos acessos locais, sem retornar senhas.
+
+temporary_label_set_v508:
+  name: "Nomear senha temporária (somente Home Assistant)"
+  description: >-
+    Altera apenas o rótulo de um cadastro temporário, inclusive expirado ou
+    revogado, sem enviar MQTT, Zigbee ou guardar PIN. Requer administrador ou usuário autorizado.
+  fields:
+    record_id:
+      name: "ID interno do registro"
+      required: true
+      selector: {text: {}}
+    label:
+      name: "Nome local (até 64 caracteres)"
+      required: true
+      selector: {text: {}}
+
+temporary_create_v49:
+  name: "Criar senha programada"
+  description: >-
+    Informe o PIN escolhido, o período de validade e os horários permitidos.
+    Para uso único, escolha a ação Gerar senha de uso único.
+    Aguarde a confirmação da fechadura. Não repita se o resultado for inconclusivo.
+  fields:
+    expected_time_zone:
+      name: "Fuso IANA esperado (opcional)"
+      description: Bloqueia o envio se o fuso do Home Assistant mudar. O fuso do RTC deve coincidir com o do HA.
+      selector: {text: {}}
+    label:
+      name: "Identificação local (opcional)"
+      description: Rótulo visível no histórico; não informe o PIN aqui.
+      selector: {text: {}}
+    pin:
+      name: "PIN"
+      required: true
+      selector: {text: {type: password}}
+    mode:
+      name: "Tipo de acesso"
+      required: true
+      selector: {select: {options: [scheduled]}}
+    start_at:
+      name: "Início da validade"
+      required: true
+      description: "Exemplo 2026-11-25 21:30 no fuso configurado no HA"
+      selector: {text: {}}
+    end_at:
+      name: "Fim da validade"
+      required: true
+      description: "Exemplo 2026-11-25 22:30 no fuso configurado no HA"
+      selector: {text: {}}
+    days_mask:
+      name: "Dias da semana (máscara interna)"
+      selector: {number: {min: 1, max: 127, mode: box}}
+    from_hh:
+      name: "Hora inicial da rotina"
+      selector: {number: {min: 0, max: 23, mode: box}}
+    from_mm:
+      name: "Minuto inicial da rotina"
+      selector: {number: {min: 0, max: 59, mode: box}}
+    to_hh:
+      name: "Hora final da rotina"
+      selector: {number: {min: 0, max: 23, mode: box}}
+    to_mm:
+      name: "Minuto final da rotina"
+      selector: {number: {min: 0, max: 59, mode: box}}
+    confirmation:
+      name: "Confirmação"
+      required: true
+      selector: {text: {}}
+temporary_one_time_v491:
+  name: "Gerar senha de uso único"
+  description: >-
+    Gera um PIN de seis dígitos e solicita validade de 24 horas.
+    O PIN aparece somente na resposta imediata desta ação, antes da confirmação
+    fisica. Copie-o e aguarde a confirmação da fechadura; não repita se o resultado for inconclusivo.
+    Nenhum PIN vai para o banco ou atributos do sensor.
+  fields:
+    expected_time_zone:
+      name: "Fuso IANA esperado (opcional)"
+      description: Bloqueia o envio se o fuso do Home Assistant mudar. O fuso do RTC deve coincidir com o do HA.
+      selector: {text: {}}
+    label:
+      name: "Identificação local (opcional)"
+      description: Rótulo visível no histórico; não informe o PIN aqui.
+      selector: {text: {}}
+    confirmation:
+      name: "Confirmação"
+      required: true
+      description: Digite GERAR SENHA
+      selector: {text: {}}
+
+temporary_delete_v49:
+  name: "Revogar senha temporária"
+  description: Solicita a revogação da senha cadastrada. Não informa o PIN nem repete automaticamente.
+  fields:
+    record_id:
+      name: "Identificador do registro (interno)"
+      required: true
+      selector: {text: {}}
+    confirmation:
+      name: "Confirmação"
+      required: true
+      selector: {text: {}}
+
+
+temporary_edit_v509:
+  name: "Editar senha programada"
+  description: >-
+    Informe o PIN escolhido: substitui o anterior se diferente.
+    Só atualiza o registro após confirmação da fechadura. Não repita após resultado inconclusivo.
+  fields:
+    expected_time_zone:
+      name: "Fuso IANA esperado (opcional)"
+      description: Bloqueia o envio se o fuso do Home Assistant mudar. O fuso do RTC deve coincidir com o do HA.
+      selector: {text: {}}
+    record_id:
+      name: "Identificador do registro (interno)"
+      required: true
+      selector: {text: {}}
+    pin:
+      name: "PIN"
+      required: true
+      description: PIN escolhido de 6 dígitos (não armazenado)
+      selector: {text: {type: password}}
+    start_at:
+      name: "Início da validade"
+      required: true
+      selector: {text: {}}
+    end_at:
+      name: "Fim da validade"
+      required: true
+      selector: {text: {}}
+    days_mask:
+      name: "Dias da semana (máscara interna)"
+      selector: {number: {min: 1, max: 127, mode: box}}
+    from_hh:
+      name: "Hora inicial da rotina"
+      selector: {number: {min: 0, max: 23, mode: box}}
+    from_mm:
+      name: "Minuto inicial da rotina"
+      selector: {number: {min: 0, max: 59, mode: box}}
+    to_hh:
+      name: "Hora final da rotina"
+      selector: {number: {min: 0, max: 23, mode: box}}
+    to_mm:
+      name: "Minuto final da rotina"
+      selector: {number: {min: 0, max: 59, mode: box}}
+    confirmation:
+      name: "Confirmação"
+      required: true
+      selector: {text: {}}
+
+credential_emergency_set_v5021:
+  name: "Alterar marcação local de emergência"
+  description: Somente administradores. Altera o registro exato da credencial, sem enviar Zigbee.
+  fields:
+    record_id:
+      name: "Registro interno da credencial"
+      required: true
+      selector: {text: {}}
+    enabled:
+      name: "Credencial de emergência"
+      required: true
+      selector: {boolean: {}}
+
+start_enrollment_assistant:
+  name: "Iniciar assistente de cadastro"
+  description: Somente presencialmente, com acesso ao leitor. Prepara a autorização de uso único e solicita a coleta da credencial selecionada. Não repete o envio.
+
+
+cancel_enrollment:
+  name: "Encerrar coleta atual"
+  description: "Solicita uma única tentativa de encerrar a coleta atual. Não apaga credenciais nem confirma encerramento físico."
+
+review_enrollment:
+  name: "Registrar revisão presencial de cadastro"
+  description: "Somente administrador identificado. Exige REVISEI no campo nativo vinculado às referências atuais. Não transmite Zigbee."
+
+finalize_credential_removal:
+  name: "Concluir baixa de credencial confirmada"
+  description: "Finaliza o registro local após a confirmação de exclusão. Não envia comandos à fechadura."
+
+request_credential_removal:
+  name: "Remover somente esta credencial"
+  description: "Exige seleção confirmada, outro acesso ativo e REMOVER. Solicita a exclusão uma única vez e aguarda a confirmação da fechadura."
+
+request_user_removal:
+  name: "Remover pessoa da fechadura"
+  description: "Administrador identificado; exige EXCLUIR e nome exato, outro perfil ativo. Aguarda a confirmação da fechadura; não repete."
+
+finalize_user_removal:
+  name: "Concluir baixa de pessoa confirmada"
+  description: "Finaliza o registro local após a confirmação da fechadura. Não transmite."
+
+review_user_policy_edit:
+  name: Revisar alteração de permissões presencialmente
+  description: Requer REVISEI. Não transmite comandos nem infere o estado físico.
+clock_sync_status:
+  name: Estado do relógio e fuso manual
+  description: Consulta o estado e o fuso do relógio sem transmitir.
+set_clock_time_zone:
+  name: Configurar fuso manual da fechadura
+  description: Fuso IANA para sincronização manual; vazio usa o fuso do Home Assistant.
+  fields:
+    time_zone_override:
+      required: true
+      selector:
+        text:
+request_clock_sync:
+  name: Solicitar sincronização manual do relógio
+  description: Solicita o ajuste do relógio sem repetição automática. Aguarde uma leitura posterior para verificar o resultado.
+  fields:
+    confirmation:
+      required: true
+      selector:
+        text:
+    expected_time_zone:
+      required: true
+      selector:
+        text:
+
+policy_form_read:
+  name: Ler rascunho de permissões
+  description: Consulta os campos das permissões de acesso. Não envia comandos.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - {value: cd, label: "Cadastro de pessoa"}
+            - {value: ce, label: "Alteração de permissões"}
+
+policy_form_replace:
+  name: Atualizar rascunho de permissões
+  description: Substitui o rascunho completo se os campos anteriores ainda corresponderem. Não aplica permissões na fechadura.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - {value: cd, label: "Cadastro de pessoa"}
+            - {value: ce, label: "Alteração de permissões"}
+    expected:
+      required: true
+      selector:
+        object: {}
+    fields:
+      required: true
+      selector:
+        object: {}
+
+policy_form_review:
+  name: Revisar proposta de permissões
+  description: Consulta o rascunho e alvo atuais para confirmação; não transmite.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - {value: cd, label: "Cadastro de pessoa"}
+            - {value: ce, label: "Alteração de permissões"}
+
+    account_id:
+      name: Conta do Home Assistant (opcional)
+      description: Vínculo local na criação de pessoa; não concede permissões.
+      selector:
+        text: {}
+
+policy_form_submit:
+  name: Aplicar proposta revisada
+  description: Executa o fluxo físico existente somente se a proposta revisada ainda corresponder. Exige administrador identificado e mantém todas as travas.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - {value: cd, label: "Cadastro de pessoa"}
+            - {value: ce, label: "Alteração de permissões"}
+    binding:
+      required: true
+      selector:
+        text: {}
+    account_id:
+      name: Conta do Home Assistant (opcional)
+      description: Vínculo local na criação de pessoa; não concede permissões.
+      selector:
+        text: {}
+
+
+name_form_read:
+  name: Ler nome do novo perfil
+  description: Consulta o rascunho local. Não transmite.
+name_form_save:
+  name: Salvar nome do novo perfil
+  description: Atualiza o rascunho local somente se o valor anterior ainda corresponder. Não transmite.
+  fields:
+    expected:
+      required: true
+      selector:
+        text: {}
+    name:
+      required: true
+      selector:
+        text: {}
+volume_form_read:
+  name: Ler ajuste de volume
+  description: Consulta o volume e a referência da rota atual, sem transmitir.
+volume_form_apply:
+  name: Aplicar volume revisado
+  description: Envia o volume escolhido após validar a rota e os intertravamentos.
+  fields:
+    volume:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 5
+          step: 1
+    binding:
+      required: true
+      selector:
+        text: {}
+account_link_accounts:
+  name: "Listar usuários elegíveis do Home Assistant"
+  description: "Uso interno do painel para vincular acessos da fechadura a contas do Home Assistant."
+
+account_link_read:
+  name: Consultar vínculo de usuário
+  description: Consulta a associação local da pessoa a uma conta do Home Assistant.
+  fields:
+    profile_id:
+      required: true
+      selector:
+        text: {}
+    generation:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 2147483647
+          mode: box
+account_link_save:
+  name: Salvar vínculo de usuário
+  description: Associa a pessoa a uma conta apenas para atividade. Não transmite nem concede permissões.
+  fields:
+    profile_id:
+      required: true
+      selector:
+        text: {}
+    generation:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 2147483647
+          mode: box
+    binding:
+      required: true
+      selector:
+        text: {}
+    account_id:
+      required: true
+      selector:
+        text: {}
+
+rename_form_read:
+  name: Ler nome da pessoa selecionada
+  description: Consulta a pessoa selecionada e sua referência de revisão, sem transmitir.
+rename_form_save:
+  name: Salvar nome da pessoa selecionada
+  description: Altera somente o nome local, após verificar a referência da pessoa revisada. Não transmite.
+  fields:
+    binding:
+      required: true
+      selector:
+        text: {}
+    name:
+      required: true
+      selector:
+        text: {}
+
+confirmation_form_read:
+  name: Consultar confirmação administrativa
+  description: Consulta o alvo e a frase de confirmação sem transmitir.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options: [enrollment, credential, user, policy]
+confirmation_form_save:
+  name: Salvar confirmação administrativa
+  description: Salva somente a confirmação vinculada ao alvo revisado, sem transmitir.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options: [enrollment, credential, user, policy]
+    binding:
+      required: true
+      selector:
+        text:
+    value:
+      required: true
+      selector:
+        text:
+
+selection_form_read:
+  name: Consultar seleção administrativa
+  description: Consulta as opções locais, sem transmitir.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options: [user, credential]
+selection_form_choose:
+  name: Selecionar pessoa ou credencial
+  description: Atualiza somente a seleção local vinculada ao inventário revisado.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options: [user, credential]
+    binding:
+      required: true
+      selector:
+        text:
+    option:
+      required: true
+      selector:
+        text:
+
+enrollment_feedback_snapshot:
+  name: Consultar resultado do cadastro
+  description: Consulta o acompanhamento do cadastro, sem transmitir comandos.
+selection_form_snapshot:
+  name: Consultar seleção administrativa
+  description: Consulta os alvos locais de forma atômica, sem transmissão.
+
+enrollment_mode_form_read:
+  name: Consultar tipo de acesso
+  description: Consulta a modalidade do rascunho sem transmitir.
+enrollment_mode_form_choose:
+  name: Escolher tipo de acesso
+  description: Atualiza somente a modalidade local, se o valor revisado ainda corresponder.
+  fields:
+    expected:
+      required: true
+      selector:
+        select:
+          options: [Digital, PIN]
+    option:
+      required: true
+      selector:
+        select:
+          options: [Digital, PIN]
+
+
+result_presentation_snapshot:
+  name: Consultar resultados administrativos e estado dos avisos
+  description: Consulta a apresentação local, sem alterar registros ou transmitir.
+access_history_snapshot:
+  name: Consultar histórico dedicado de acessos
+  description: Consulta até 50 acessos confirmados, sem transmissão. Registros antigos permanecem no Recorder.
+  fields:
+    before_id:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 1000000000
+          mode: box
+
+audit_presentation_snapshot:
+  name: Consultar último acesso
+  description: Consulta o último acesso registrado.
+access_alert_presentation_snapshot:
+  name: Consultar último alerta de segurança
+  description: Consulta o último alerta de falhas de acesso.
+enrollment_presentation_snapshot:
+  name: Consultar acompanhamento de cadastro
+  description: Consulta o progresso e o estado do acompanhamento, sem transmitir comandos.
+coordinator_presentation_snapshot:
+  name: Consultar controles administrativos
+  description: Consulta os intertravamentos existentes, sem transmitir comandos.
+registry_projection_snapshot:
+  name: Consultar pessoas e acessos cadastrados
+  description: Consulta os dados locais verificados, sem enviar comandos à fechadura.
+
+credential_label_set:
+  name: Renomear acesso
+  description: Altera somente o nome de uma credencial confirmada no Home Assistant.
+  fields:
+    record_id:
+      required: true
+      selector:
+        text:
+    expected_label:
+      required: true
+      selector:
+        text:
+    label:
+      required: true
+      selector:
+        text:
+
+dashboard_history_clear:
+  name: Limpar histórico do painel
+  description: Limpa o histórico dedicado de acessos ou retira registros antigos da listagem sem alterar a fechadura.
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - access
+            - temporary
+            - retired_users
+
+
+temporary_review_absent:
+  name: "Registrar ausência verificada de senha temporária"
+  description: Ação administrativa local. Use apenas após verificar independentemente que a senha não existe mais na fechadura. Não envia comandos nem comprova revogação física.
+  fields:
+    operation_id:
+      name: "Identificador interno da pendência"
+      required: true
+      selector: {text: {}}
+    confirmation:
+      name: "Confirmação"
+      description: "Digite AUSENCIA VERIFICADA após confirmar a ausência da senha."
+      required: true
+      selector: {text: {}}
+
+
+temporary_review_consumed:
+  name: Registrar consumo verificado de senha de uso único
+  description: Ação administrativa local. Use somente após verificar que a senha foi usada e não funciona mais. Não envia comandos à fechadura.
+  fields:
+    record_id:
+      name: Registro da senha
+      required: true
+      selector: {text: {}}
+    expected_updated_at:
+      name: Última atualização do registro
+      required: true
+      selector: {text: {}}
+    confirmation:
+      name: Confirmação
+      description: Digite CONSUMO VERIFICADO.
+      required: true
+      selector: {text: {}}

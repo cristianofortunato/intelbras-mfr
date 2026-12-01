@@ -1,0 +1,255 @@
+{
+  "title": "Intelbras MFR",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up an Intelbras lock automatically",
+        "description": "Enter the Zigbee2MQTT MQTT base topic. The integration finds the lock and requests confirmation. No command is sent.",
+        "data": {
+          "base_topic": "Zigbee2MQTT base topic"
+        }
+      },
+      "confirm": {
+        "title": "Intelbras lock discovered",
+        "description": "Lock found under {base} ({ieee}). Confirm to add in monitoring mode, without sending commands."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Intelbras MFR is already configured.",
+      "already_configured": "This integration is already configured.",
+      "no_unique_compatible_lock": "No single compatible lock found. Add the integration manually if needed."
+    },
+    "error": {
+      "invalid_input": "Invalid MQTT base topic or IEEE address.",
+      "mqtt_unavailable": "MQTT client unavailable.",
+      "inventory_timeout": "Inventory not received. Check the MQTT base topic and Zigbee2MQTT.",
+      "invalid_inventory": "Invalid inventory or conflicting MQTT names.",
+      "no_compatible_lock": "No compatible lock found.",
+      "multiple_compatible_locks": "Multiple compatible locks on this network. The current transport supports only one.",
+      "configured_ieee_not_found": "The bound lock was not found.",
+      "awaiting_inventory": "Inventory not received.",
+      "identity_change": "Existing records cannot be assigned to another physical lock.",
+      "identity_unbound": "Confirm the lock IEEE on the current base topic first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Intelbras MFR options",
+        "description": "One compatible lock per Zigbee2MQTT network. The bound IEEE protects existing records. Transmission requires explicit authorization.",
+        "data": {
+          "base_topic": "Zigbee2MQTT MQTT base topic",
+          "ieee_addr": "Bound IEEE address",
+          "allow_transmit": "Allow native lock and Registry commands",
+          "operator_user_ids": "Authorized household users",
+          "disable_redundant_entities": "Disable duplicate lock entities"
+        },
+        "data_description": {
+          "base_topic": "Normally zigbee2mqtt.",
+          "ieee_addr": "Bound physical identity; do not change to another lock.",
+          "allow_transmit": "Allows remote control and Registry operations subject to interlocks.",
+          "operator_user_ids": "Selected non-administrators can lock/unlock and manage all temporary passwords. Permanent access and settings remain administrator-only.",
+          "disable_redundant_entities": "Disables only older entities with replacements in this integration. History is preserved. First check whether your automations and dashboards use the old entities. You can enable them again in the Home Assistant entity list."
+        }
+      }
+    },
+    "error": {
+      "invalid_input": "Invalid MQTT base topic or IEEE address.",
+      "mqtt_unavailable": "MQTT client unavailable.",
+      "inventory_timeout": "Inventory not received. Check the MQTT base topic and Zigbee2MQTT.",
+      "invalid_inventory": "Invalid inventory or conflicting MQTT names.",
+      "no_compatible_lock": "No compatible lock found.",
+      "multiple_compatible_locks": "Multiple compatible locks on this network. The current transport supports only one.",
+      "configured_ieee_not_found": "The bound lock was not found.",
+      "awaiting_inventory": "Inventory not received.",
+      "identity_change": "Existing records cannot be assigned to another physical lock.",
+      "identity_unbound": "Confirm the lock IEEE on the current base topic first.",
+      "cleanup_route_changed": "Save the connection change before disabling duplicate entities.",
+      "cleanup_changed": "The entity list changed or the lock is unavailable. Review and try again.",
+      "cleanup_interrupted": "Could not finish. Some entities may have been disabled. Check the entity list before trying again."
+    }
+  },
+  "entity": {
+    "lock": {
+      "lock": {
+        "state_attributes": {
+          "mfr_routing_status": {
+            "name": "Target availability",
+            "state": {
+              "ready": "Target identified",
+              "awaiting_inventory": "Waiting for discovery",
+              "invalid_inventory": "Invalid inventory",
+              "configured_ieee_not_found": "Configured address not found",
+              "no_compatible_lock": "No compatible lock",
+              "multiple_compatible_locks": "Multiple compatible locks on the network"
+            }
+          },
+          "mfr_ieee_address": {
+            "name": "IEEE address"
+          },
+          "mfr_friendly_name": {
+            "name": "Zigbee2MQTT device name"
+          },
+          "mfr_state_source": {
+            "name": "Position information source",
+            "state": {
+              "restored": "Local storage",
+              "mqtt_retained": "Retained MQTT message",
+              "mqtt_cached": "Cached MQTT state",
+              "stale": "Information from before disconnection",
+              "mqtt_report": "Report received via MQTT"
+            }
+          },
+          "mfr_last_known_state": {
+            "name": "Last known position",
+            "state": {
+              "locked": "Locked",
+              "unlocked": "Unlocked",
+              "jammed": "Jammed",
+              "unknown": "Unknown"
+            }
+          },
+          "mfr_bridge_state": {
+            "name": "Zigbee2MQTT connection",
+            "state": {
+              "online": "Online",
+              "offline": "Offline",
+              "unknown": "Unknown"
+            }
+          },
+          "mfr_broker_connected": {
+            "name": "MQTT broker connection"
+          },
+          "mfr_state_reported_at": {
+            "name": "Last position update"
+          },
+          "mfr_state_restored": {
+            "name": "Position restored from storage"
+          }
+        }
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery"
+      },
+      "linkquality": {
+        "name": "Zigbee link quality (LQI)"
+      },
+      "rssi": {
+        "name": "Signal strength (RSSI)"
+      },
+      "volume": {
+        "name": "Reported volume"
+      },
+      "clock_drift": {
+        "name": "Lock clock offset",
+        "state_attributes": {
+          "diagnostic_kind": {
+            "name": "Diagnostic type"
+          },
+          "observed_at": {
+            "name": "Observed at"
+          },
+          "drift_seconds": {
+            "name": "Clock offset"
+          },
+          "clock_local_epoch": {
+            "name": "Lock local timestamp"
+          },
+          "expected_local_epoch": {
+            "name": "Reference local timestamp"
+          },
+          "time_zone": {
+            "name": "Time zone"
+          },
+          "time_zone_source": {
+            "name": "Time zone source"
+          },
+          "timezone_offset_seconds": {
+            "name": "UTC offset (seconds)"
+          },
+          "within_15_seconds": {
+            "name": "Within 15 seconds"
+          },
+          "recent_sync_request": {
+            "name": "Recent synchronization request"
+          },
+          "expected_time_zone": {
+            "name": "Expected time zone"
+          },
+          "reference_valid": {
+            "name": "Valid time reference"
+          },
+          "rtc_confirmed": {
+            "name": "Clock adjustment confirmed"
+          }
+        }
+      }
+    },
+    "switch": {
+      "alert_tamper": {
+        "name": "Possible tamper alarm notification"
+      },
+      "alert_jammed": {
+        "name": "Jammed bolt notification"
+      },
+      "alert_repeated_failures": {
+        "name": "Repeated access failures notification"
+      },
+      "alert_low_battery": {
+        "name": "Low battery notification"
+      },
+      "alert_each_access": {
+        "name": "Notification for each access"
+      }
+    },
+    "number": {
+      "alert_battery_threshold": {
+        "name": "Battery notification threshold"
+      }
+    },
+    "event": {
+      "access": {
+        "name": "Access",
+        "state_attributes": {
+          "event_type": {
+            "name": "Access type",
+            "state": {
+              "inside": "Lock opened from inside",
+              "fingerprint": "Fingerprint",
+              "pin": "Personal PIN",
+              "temporary_pin": "Temporary PIN",
+              "administrator_pin": "Administrator PIN",
+              "remote": "Remote access",
+              "unknown": "Unknown method"
+            }
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "lock_unavailable": {
+      "message": "Integration unavailable; command cancelled."
+    },
+    "lock_transmission_disabled": {
+      "message": "Transmission is disabled in the integration options."
+    },
+    "lock_administrative_block": {
+      "message": "An administrative operation is pending or storage could not be verified; remote control is blocked."
+    },
+    "lock_busy": {
+      "message": "Another operation is in progress."
+    },
+    "lock_position_timeout": {
+      "message": "The lock did not confirm the requested position. Check the connection."
+    },
+    "lock_connection_interrupted": {
+      "message": "Connection interrupted. Could not confirm the operation."
+    },
+    "lock_jammed": {
+      "message": "Locking failure. Check the lock."
+    }
+  }
+}

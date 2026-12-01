@@ -1,0 +1,552 @@
+title: Intelbras MFR
+views:
+- title: Página principal
+  path: pagina-principal
+  icon: mdi:lock-smart
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: home
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-overview-header-card
+        battery: sensor.intelbras_mfr_bateria
+        signal: sensor.intelbras_mfr_qualidade_zigbee
+        grid_options:
+          columns: 12
+      - type: tile
+        entity: lock.intelbras_mfr
+        name_from_entity: true
+        show_entity_picture: true
+        features:
+        - type: lock-commands
+        icon: mdi:lock-smart
+        color: teal
+        grid_options:
+          columns: 12
+          rows: 2
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+      - type: custom:intelbras-mfr-position-card
+        entity: lock.intelbras_mfr
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-quick-navigation-card
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-result-summary-card
+        admin_only: true
+        coordinators: true
+        coordinator_gate: credential_removal_warning
+        content: |
+          {% if mfr_coordinators.credential_removal.state == 'unavailable' %}
+          ⚠️ **Não foi possível carregar os acessos.** Confira a conexão.
+          {% elif mfr_coordinators.credential_removal.pending %}
+          ⏳ **Remoção de credencial em andamento.** Aguarde a resposta da fechadura.
+          {% else %}
+          ⚠️ **Não foi possível confirmar a exclusão.** Confira a fechadura e abra Pessoas.
+          {% endif %}
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-result-summary-card
+        admin_only: true
+        coordinators: true
+        coordinator_gate: user_removal_warning
+        content: |
+          {% if mfr_coordinators.user_removal.state == 'unavailable' %}
+          ⚠️ **Não foi possível carregar as pessoas.** Confira a conexão.
+          {% elif mfr_coordinators.user_removal.state == 'confirmed' %}
+          ✅ **Exclusão concluída.** Abra Pessoas para finalizar, se necessário.
+          {% elif mfr_coordinators.user_removal.pending %}
+          ⏳ **Excluindo pessoa…** Aguarde.
+          {% else %}
+          ⚠️ **Não foi possível confirmar a exclusão.** Confira a fechadura e abra Pessoas.
+          {% endif %}
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-access-history-card
+        admin_only: true
+        preview: true
+        grid_options:
+          columns: 12
+- title: Pessoas
+  path: pessoas
+  icon: mdi:account-group
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: admin
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-people-card
+        mode: list
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-result-summary-card
+        content: ''
+        coordinators: true
+        coordinator_gate: recovery
+        card:
+          type: button
+          name: Resolver operação pendente
+          show_icon: false
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-intelbras-mfr/operacoes-pendentes
+          grid_options:
+            columns: 12
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_review_required
+        expected: 'on'
+        card:
+          type: button
+          name: Revisar cadastro pendente
+          show_icon: false
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-intelbras-mfr/cadastro-acesso
+          grid_options:
+            columns: 12
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_credential_pending
+        expected: 'on'
+        card:
+          type: button
+          name: Acompanhar cadastro em andamento
+          show_icon: false
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-intelbras-mfr/cadastro-acesso
+          grid_options:
+            columns: 12
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_profile_pending
+        expected: 'on'
+        card:
+          type: button
+          name: Acompanhar cadastro em andamento
+          show_icon: false
+          show_state: false
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-intelbras-mfr/cadastro-acesso
+          grid_options:
+            columns: 12
+        grid_options:
+          columns: 12
+- title: Pessoa
+  path: pessoa
+  icon: mdi:account
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: person
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-people-card
+        mode: person
+        grid_options:
+          columns: 12
+- title: Detalhes da credencial
+  path: credencial
+  icon: mdi:key
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: credential
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-credential-card
+        mode: detail
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-people-card
+        mode: credential
+        grid_options:
+          columns: 12
+- title: Adicionar pessoa
+  path: adicionar-pessoa
+  icon: mdi:account-plus
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: admin
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-new-profile-policy-card
+        compact: true
+        grid_options:
+          columns: 12
+- title: Permissões de acesso
+  path: permissoes
+  icon: mdi:shield-account
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: policy
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-edit-profile-policy-card
+        compact: true
+        grid_options:
+          columns: 12
+- title: Histórico
+  path: historico
+  icon: mdi:history
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: admin
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-access-history-card
+        grid_options:
+          columns: 12
+- title: Cadastro de acesso
+  path: cadastro-acesso
+  icon: mdi:fingerprint
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: enrollment
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_profile_pending
+        expected: 'on'
+        card:
+          type: markdown
+          content: Criando pessoa… Aguarde.
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_profile_pending
+        expected: 'off'
+        card:
+          type: custom:intelbras-mfr-registry-gate-card
+          attribute: enrollment_credential_pending
+          expected: 'off'
+          card:
+            type: custom:intelbras-mfr-enrollment-mode-card
+            name: Tipo de acesso
+            bound_start: true
+            grid_options:
+              columns: 12
+          grid_options:
+            columns: 12
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-result-summary-card
+        registry_fields:
+        - enrollment_credential_pending
+        - enrollment_interlocks_ready
+        - enrollment_metadata
+        - enrollment_outcome
+        - enrollment_failure_message
+        - enrollment_references
+        - enrollment_review_required
+        - generation
+        - recent_confirmed_enrollments
+        - users
+        feedback: true
+        enrollment_mode: true
+        enrollment_observation: true
+        content: |+
+          {% set metodo = mfr_enrollment_mode %}
+          {% set bio = metodo == 'Digital' %}
+          {% set total = 5 if bio else 2 %}
+          {% set n = mfr_enrollment_progress | int(0) %}
+          {% set pendente = (mfr_registry.get('enrollment_credential_pending') == 'on') %}
+          {% set monitorando = mfr_enrollment_monitoring %}
+          {% set status = mfr_enrollment_status %}
+          {% set desfecho = mfr_registry.get('enrollment_outcome') %}
+          {% set feedback = mfr_feedback_credential == 'active' %}
+          {% if mfr_feedback_credential not in ['active','idle'] %}⚠️ Não foi possível acompanhar o cadastro. Confira a fechadura.{% endif %}
+          {% set sucesso = feedback and not pendente and desfecho == 'success' %}
+          {% set falha = feedback and not pendente and desfecho in ['failed','cancelled'] %}
+          {% set expirado = feedback and not pendente and desfecho == 'timeout' %}
+          {% if mfr_registry.get('enrollment_interlocks_ready') != true or mfr_registry.get('enrollment_credential_pending') not in ['on','off'] or mfr_registry.get('enrollment_review_required') not in ['on','off'] %}
+          ## ⚠️ Controle de cadastro indisponível
+          Confira a conexão e a fechadura antes de tentar novamente.
+          {% elif sucesso %}
+          {% set uid = (mfr_registry.get('enrollment_references') or {}).get('credential',{}).get('user_id',0) | int(0) %}
+          {% set cid = mfr_feedback_id | int(0) %}
+          {% set kind = (mfr_registry.get('enrollment_metadata') or {}).get('credential',{}).get('method','') %}
+          {% set ns = namespace(nome='', link=false, records=[]) %}
+          {% set gen = mfr_registry.get('generation') | int(-1) %}
+          {% set nonce = (mfr_registry.get('enrollment_references') or {}).get('credential',{}).get('operation_id','') %}
+          {% for op in mfr_registry.get('recent_confirmed_enrollments') or [] %}
+            {% if op.operation_id == nonce and op.generation | int(-2) == gen and op.record_id %}
+              {% set ns.records = ns.records + [op.record_id] %}
+            {% endif %}
+          {% endfor %}
+          {% for u in mfr_registry.get('users') or [] %}
+            {% if u.id | int(0) == uid and u.status == 'confirmed' and u.generation | int(-2) == gen %}
+              {% set ns.nome = u.name %}
+              {% for c in u.credentials or [] %}
+                {% if ns.records | length == 1 and c.record_id == ns.records[0] and c.kind == kind and c.id | int(0) == cid and c.status == 'confirmed' and c.generation | int(-2) == gen %}
+                  {% set ns.link = true %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
+          {% if ns.link %}
+          ## ✅ Cadastro concluído!
+          {{ 'Digital' if kind == 'bio' else 'PIN' }} adicionada a **{{ ns.nome | e }}** com sucesso.
+
+          A credencial já está disponível em Pessoas.
+          {% else %}
+          ## ⚠️ Confira o cadastro
+          Confira se o acesso funciona antes de tentar cadastrá-lo novamente.
+          {% endif %}
+          {% elif falha %}
+          ## Cadastro não concluído
+          {{ mfr_registry.get('enrollment_failure_message') or 'Não foi possível concluir o cadastro. Confira a fechadura.' }}
+          {% elif expirado %}
+          ## Tempo de cadastro encerrado
+          Confira se o acesso foi cadastrado antes de tentar novamente.
+          {% elif (mfr_registry.get('enrollment_review_required') == 'on') %}
+          ## Verifique o cadastro
+          Confira se o acesso foi cadastrado antes de continuar.
+          {% elif mfr_enrollment_state != 'native' %}
+          ## ⚠️ Acompanhamento indisponível
+          Confira a fechadura.
+          {% elif not pendente and not monitorando %}
+          Selecione o tipo de acesso e inicie o cadastro.
+          {% elif metodo not in ['Digital','PIN'] %}
+          ## ⚠️ Tipo de acesso indisponível
+          Confira o acompanhamento antes de continuar.
+          {% elif bio %}
+          ## {% if n == 0 %}Aguardando primeira leitura{% elif n >= 5 %}Cinco leituras recebidas{% else %}Digital: {{ n }} de 5 leituras{% endif %}
+          **{{ '●' * [n,5] | min }}{{ '○' * (5-[n,5] | min) }}**
+          {% if n < 5 %}
+          Coloque o dedo no leitor. Próxima leitura: **{{ n + 1 }} de 5**.
+          {% else %}
+          Finalizando cadastro…
+          {% endif %}
+          {% else %}
+          ## {% if n == 0 %}Digite o PIN{% else %}Confirme o PIN{% endif %}
+          **{{ '●' if n >= 1 else '○' }}{{ '●' if sucesso else '○' }}**
+          {% if n == 0 %}
+          Digite sua senha no teclado da fechadura e confirme.
+          {% else %}
+          Digite **novamente a mesma senha** para confirmar.
+          {% endif %}
+          {% endif %}
+
+
+        grid_options:
+          columns: 12
+        coordinator_gate: enrollment_progress
+      - type: custom:intelbras-mfr-credential-card
+        mode: enrolled
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-enrollment-exit-card
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-registry-gate-card
+        attribute: enrollment_review_required
+        expected: 'on'
+        card:
+          type: vertical-stack
+          cards:
+          - type: custom:intelbras-mfr-result-summary-card
+            content: |-
+              **Verifique o cadastro**
+
+              Confira pessoalmente se o acesso foi cadastrado antes de iniciar outro.
+          - type: custom:intelbras-mfr-confirmation-form-card
+            kind: enrollment
+            action: review_enrollment
+        grid_options:
+          columns: 12
+- title: Ajustes
+  path: ajustes
+  icon: mdi:cog-outline
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: admin
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-alert-preferences-card
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-volume-form-card
+        grid_options:
+          columns: 12
+        entity: sensor.intelbras_mfr_volume_confirmado
+      - type: tile
+        entity: sensor.intelbras_mfr_rssi
+        name: Intensidade do sinal
+        icon: mdi:signal
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: tile
+        entity: sensor.intelbras_mfr_qualidade_zigbee
+        name: Qualidade do sinal
+        icon: mdi:signal
+        grid_options:
+          columns: 6
+          rows: 1
+      - type: markdown
+        content: |
+          **Relógio da fechadura**
+          {% set ns = namespace(ids=[]) %}
+          {% for id in integration_entities('intelbras_mfr') if state_attr(id, 'diagnostic_kind') == 'clock_observation' %}{% set ns.ids = ns.ids + [id] %}{% endfor %}
+          {% if ns.ids | count == 1 and states(ns.ids[0]) not in ['unknown','unavailable'] %}
+          {% set id = ns.ids[0] %}{% set n = states(id) | int(0) %}
+          {{ 'Adiantado' if n > 0 else 'Atrasado' if n < 0 else 'Sem desvio' }}{% if n != 0 %}: **{{ n | abs }} s**{% endif %}.
+          {% set at = state_attr(id,'observed_at') %}{% if at and as_datetime(at, default=none) is not none %}Última leitura: {{ as_local(as_datetime(at)).strftime('%d/%m/%Y às %H:%M:%S') }}.{% endif %}
+          {% else %}Desvio ainda não disponível.{% endif %}
+        grid_options:
+          columns: 12
+- title: Operações pendentes
+  path: operacoes-pendentes
+  icon: mdi:clipboard-check-outline
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: recovery
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-result-summary-card
+        coordinators: true
+        content: '**Remoção de acesso pendente.** Confira a fechadura antes de repetir.'
+        grid_options:
+          columns: 12
+        coordinator_gate: credential_removal_warning
+      - type: custom:intelbras-mfr-result-summary-card
+        coordinators: true
+        coordinator_gate: credential_finalize
+        content: ''
+        card:
+          type: button
+          name: Finalizar remoção confirmada
+          icon: mdi:check-circle-outline
+          grid_options:
+            columns: 12
+            rows: 1
+          tap_action:
+            action: perform-action
+            perform_action: intelbras_mfr.finalize_credential_removal
+          show_icon: false
+      - type: custom:intelbras-mfr-result-summary-card
+        coordinators: true
+        content: '**Exclusão de pessoa pendente.** Confira a fechadura antes de repetir.'
+        grid_options:
+          columns: 12
+        coordinator_gate: user_removal_warning
+      - type: custom:intelbras-mfr-result-summary-card
+        coordinators: true
+        coordinator_gate: user_finalize
+        content: ''
+        card:
+          type: button
+          name: Finalizar exclusão confirmada
+          icon: mdi:database-check
+          show_state: false
+          tap_action:
+            action: perform-action
+            perform_action: intelbras_mfr.finalize_user_removal
+          show_icon: false
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-result-summary-card
+        coordinators: true
+        content: '**Alteração de permissões pendente.** Confira a fechadura antes de repetir.'
+        coordinator_gate: policy_warning
+        grid_options:
+          columns: 12
+      - type: custom:intelbras-mfr-confirmation-form-card
+        kind: policy
+        action: review_user_policy_edit
+        review_only: true
+        grid_options:
+          columns: 12
+      - type: button
+        name: Revisar cadastro
+        show_icon: false
+        show_state: false
+        tap_action:
+          action: navigate
+          navigation_path: /dashboard-intelbras-mfr/cadastro-acesso
+        grid_options:
+          columns: 12
+- title: Senhas temporárias
+  path: senhas-temporarias
+  icon: mdi:key
+  subview: true
+  type: sections
+  max_columns: 1
+  sections:
+  - type: grid
+    cards:
+    - type: custom:intelbras-mfr-page-card
+      route_guard: temporary
+      grid_options:
+        columns: 12
+      cards:
+      - type: custom:intelbras-mfr-temporary-card
+        compact: true
+        grid_options:
+          columns: 12
