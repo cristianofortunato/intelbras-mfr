@@ -11,7 +11,7 @@
       },
       "confirm": {
         "title": "Intelbras lock discovered",
-        "description": "Confirm to add the lock to Home Assistant.\n\nAddress: {ieee}\nConnection: {base}"
+        "description": "Confirm to add the lock to Home Assistant.\n\nZigbee address: {ieee}\nConnection: {base}"
       }
     },
     "abort": {

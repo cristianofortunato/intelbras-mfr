@@ -11,7 +11,7 @@
       },
       "confirm": {
         "title": "Fechadura Intelbras encontrada",
-        "description": "Confirme para adicionar a fechadura ao Home Assistant.\n\nEndereço: {ieee}\nConexão: {base}"
+        "description": "Confirme para adicionar a fechadura ao Home Assistant.\n\nEndereço Zigbee: {ieee}\nConexão: {base}"
       }
     },
     "abort": {
