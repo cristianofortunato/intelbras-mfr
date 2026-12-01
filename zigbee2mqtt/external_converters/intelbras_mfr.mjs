@@ -252,6 +252,27 @@ function failClosed(converter) {
         }
     }};
 }
+// Native controls are opt-in and use an independent, short-lived authorization.
+// Do not arm automatically: Z2M does not preserve MQTT retain/origin metadata.
+const basicControl = {key:['mfr_basic_authorize','state','mfr_volume_reported'], convertSet: async (_, key, value, meta) => {
+    if (value == null || value === '') return;
+    const bridge = getBridge();
+    try {
+        if (meta?.options?.mfr_basic_controls !== true) throw Error('MFR: native controls disabled');
+        const target = assertTarget(meta);
+        if (key === 'mfr_basic_authorize') {
+            if (value !== 'authorize') throw Error('MFR: invalid native authorization');
+            await bridge.authorizeBasic(target);
+            return;
+        }
+        const result = await bridge.sendBasic({...target, key, value});
+        if (result?.transportAccepted !== true) throw Error('MFR: native request not accepted locally');
+        // Only real device reports update state and volume.
+    } catch (error) {
+        await bridge.disarmBasic?.();
+        throw error;
+    }
+}};
 // WindFront Dashboard derives its captions from expose.name, not label.
 // Keep the existing MQTT property and change only the capability name.
 function publicName(expose, name) {
@@ -268,17 +289,25 @@ function definition(modelID, model) {
         ...(modelID === '4UYLTLTE' ? {icon: 'device_icons/mfr3000v.png'} : {}),
         description: 'Fechadura digital com biometria, senha e conectividade Zigbee',
         fromZigbee: [lastMessageRssi, batteryPercentage],
-        toZigbee: [arm, txnCommandV461, userPolicyEditV47, clockSyncTZV48, tempCreateV49, tempDeleteV49, tempEditV509, command('mfr_user_delete','deleteUser'), removeCredential, cancelEnrollment, volume, remoteAction('mfr_remote_unlock','remoteUnlock'), remoteAction('mfr_remote_lock','remoteLock')].map(failClosed),
-        // Public UI: telemetry only. Existing MQTT command keys remain in
-        // toZigbee for the HA Registry and its authorization/correlation flow.
-        // Omitting an expose is presentation, NOT MQTT access control.
-        exposes: [
-            publicName(e.enum('mfr_lock_state', ea.STATE, ['locked','unlocked','jammed'])
+        toZigbee: [arm, txnCommandV461, userPolicyEditV47, clockSyncTZV48, tempCreateV49, tempDeleteV49, tempEditV509, command('mfr_user_delete','deleteUser'), removeCredential, cancelEnrollment, volume, remoteAction('mfr_remote_unlock','remoteUnlock'), remoteAction('mfr_remote_lock','remoteLock')].map(failClosed).concat(basicControl),
+        options: [e.binary('mfr_basic_controls', ea.SET, true, false)
+            .withLabel('Controles básicos no Zigbee2MQTT')
+            .withDescription('Ative somente após restringir o frontend e o MQTT a usuários confiáveis. Padrão: desativado.')],
+        // Keep administrative operations private to the existing MQTT contract.
+        // Exposes are presentation, not access control.
+        exposes: (_device, options) => [
+            ...(options?.mfr_basic_controls === true ? [
+                e.enum('mfr_basic_authorize', ea.SET, ['authorize'])
+                    .withLabel('Autorizar próximo comando')
+                    .withDescription('Autoriza uma alteração de trava ou volume por até 30 segundos.'),
+                e.lock().setAccess('state', ea.STATE_SET).withLabel('Trava')
+                    .withDescription('A posição só é atualizada após uma resposta real da fechadura.'),
+            ] : [publicName(e.enum('mfr_lock_state', ea.STATE, ['locked','unlocked','jammed'])
                 .withLabel('Estado da trava')
-                .withDescription('Última posição informada pela fechadura; não indica se a porta está aberta ou fechada.'), 'lock_state'),
+                .withDescription('Última posição informada pela fechadura; não indica se a porta está aberta ou fechada.'), 'lock_state')]),
             e.battery().withLabel('Bateria')
                 .withDescription('Último percentual de bateria informado pela fechadura.'),
-            publicName(e.numeric('mfr_volume_reported', ea.STATE).withValueMin(0).withValueMax(5)
+            publicName(e.numeric('mfr_volume_reported', options?.mfr_basic_controls === true ? ea.STATE_SET : ea.STATE).withValueMin(0).withValueMax(5).withValueStep(1)
                 .withLabel('Volume confirmado')
                 .withDescription('Último nível de volume confirmado pela fechadura, de 0 a 5.'), 'volume'),
             publicName(e.enum('mfr_last_access_method', ea.STATE, ['inside','fingerprint','pin','temporary_pin','administrator_pin','remote'])
