@@ -1,24 +1,24 @@
 {
   "domain": "intelbras_mfr",
   "name": "Intelbras MFR",
-  "version": "0.1.0",
-  "documentation": "https://github.com/redddcyclone/intelbras-mfr",
-  "codeowners": [
-    "@redddcyclone"
-  ],
-  "dependencies": [
-    "mqtt"
-  ],
-  "iot_class": "local_push",
-  "config_flow": true,
-  "mqtt": [
-    "+/bridge/devices"
-  ],
   "after_dependencies": [
     "frontend",
     "http",
     "logbook",
     "lovelace"
   ],
-  "issue_tracker": "https://github.com/redddcyclone/intelbras-mfr/issues"
+  "codeowners": [
+    "@redddcyclone"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "mqtt"
+  ],
+  "documentation": "https://github.com/redddcyclone/intelbras-mfr",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/redddcyclone/intelbras-mfr/issues",
+  "mqtt": [
+    "+/bridge/devices"
+  ],
+  "version": "0.1.0"
 }
