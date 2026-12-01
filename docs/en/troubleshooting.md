@@ -8,7 +8,7 @@ Before any physical test, keep independent entry available. Disable transmission
 | --- | --- |
 | Integration missing | Check `custom_components/intelbras_mfr/` installation and HA restart. Review loading errors in the log. |
 | Lock not discovered | Check MQTT connection, base topic, Z2M inventory and model. Discovery requires exactly one compatible lock. |
-| Extension fails to load | Check the loader and all modules in `external_extensions/intelbras_mfr/`, restart Z2M, and check JavaScript authorization, Z2M/herdsman version and ZStack coordinator. Do not bypass compatibility checks. |
+| Extension fails to load | Check the loader and all modules in `external_extensions/intelbras_mfr/`, restart Z2M, and check JavaScript authorization, Z2M/herdsman version and coordinator compatibility (ZStack validated, Ember experimental). Do not bypass compatibility checks. |
 | Identity mismatch | Do not change IEEE to force a binding. Verify the physical device and backups; stop operations. |
 | Dashboard missing | Check whether integration setup completed and whether another dashboard uses the reserved route. Do not delete a customized dashboard. Review logs. |
 | Control disabled | Check availability, transmission option, authorization and pending operations. Previous position does not mean communication has returned. |
