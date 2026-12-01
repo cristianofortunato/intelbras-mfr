@@ -20,6 +20,17 @@ jobs:
       - run: python tools/test_remote_access.py
       - run: node --test tools/test_remote_access_events.mjs tools/test_page_readiness.mjs
       - run: python tools/package.py --build
+      - name: Generate checksums
+        working-directory: dist
+        run: sha256sum intelbras_mfr-*.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intelbras-mfr-candidate-${{ github.sha }}
+          path: |
+            dist/intelbras_mfr-*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
   hassfest:
     runs-on: ubuntu-latest
     steps:

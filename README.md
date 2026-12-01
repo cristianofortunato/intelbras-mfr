@@ -12,7 +12,7 @@ Integração comunitária para fechaduras Intelbras MFR no Home Assistant, desen
 - Como a MFR 3000 V utiliza comandos proprietários no endpoint 0, é necessário o uso de uma extensão externa no Zigbee2MQTT que faz uso de APIs privadas do zigbee-herdsman. O ambiente homologado utiliza coordenadores **ZStack**. O backend Ember é experimental e ainda não foi homologado em hardware.
 - No momento, somente uma fechadura por instalação é suportada.
 
-> **Versão 0.1.0:** versão inicial para testes comunitários. Mantenha um meio independente de acesso à porta. A instalação limpa do HA foi testada em VM com MQTT simulado. A instalação e a atualização pelo Marketplace ainda precisam de validação.
+> **Versão 0.1.0:** versão inicial para testes comunitários. Mantenha um meio independente de acesso à porta. A instalação limpa do HA e o ciclo de instalação e atualização pelo Marketplace foram validados em uma VM com MQTT simulado.
 
 ### Funcionalidades
 
@@ -69,7 +69,7 @@ Community integration for Intelbras MFR locks in Home Assistant, developed and t
 - The MFR 3000 V uses proprietary commands on endpoint 0, requiring a Zigbee2MQTT external extension that uses private zigbee-herdsman APIs. The validated environment uses **ZStack** adapters. The Ember backend is experimental and has not been validated on hardware.
 - Currently, only one lock per installation is supported.
 
-> **Version 0.1.0:** initial version for community testing. Keep an independent way to access the door. A clean HA installation was tested in a VM with simulated MQTT. Marketplace installation and updates remain to be validated.
+> **Version 0.1.0:** initial version for community testing. Keep an independent way to access the door. Clean HA setup and the Marketplace install/update cycle were validated in a VM with simulated MQTT.
 
 ### Features
 

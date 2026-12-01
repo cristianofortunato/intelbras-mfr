@@ -2,7 +2,7 @@
 
 [English](../en/installation.md) · [Início](../../README.md)
 
-> Versão inicial para testes comunitários. A instalação limpa do HA foi testada em VM com MQTT simulado. A instalação e a atualização pelo Marketplace ainda precisam de validação.
+> Versão inicial para testes comunitários. A instalação limpa do HA e o ciclo de instalação e atualização pelo Marketplace foram validados em uma VM com MQTT simulado.
 
 ## Antes de começar
 

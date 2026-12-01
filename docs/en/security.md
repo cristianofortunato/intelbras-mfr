@@ -36,7 +36,7 @@ Access recovery uses a bounded persistent queue in Z2M (up to 1,024 events, maxi
 - One lock per instance; validated support only in the MFR 3000 V reference environment. Other models are experimental and reuse commands and local limits based on the MFR 3000 V. Physical capacity and compatibility have not been validated for those models.
 - No complete physical credential import or proven credential-preserving migration from the original hub. Independent access is required for safe testing.
 - Last known position is not current proof of a closed or locked door. Possible tampering alerts do not establish an intrusion.
-- Periodic clock synchronization and physical low-battery alert not yet validated. Clean HA setup was validated in a VM with simulated MQTT; Marketplace distribution remains pending.
+- Periodic clock synchronization and physical low-battery alert not yet validated. Clean HA setup and the Marketplace install/update cycle were validated in a VM with simulated MQTT.
 - No independent audit or complete penetration test has been conducted. This integration is experimental and does not replace physical security mechanisms or certified systems.
 
 To report a possible vulnerability, do not post exploitable details or private data in a public issue. Use the repository’s private vulnerability reporting feature if enabled; otherwise contact the maintainer privately before sharing details. See [Z2M security](https://www.zigbee2mqtt.io/guide/installation/14_securing.html).

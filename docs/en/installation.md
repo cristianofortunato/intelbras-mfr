@@ -2,7 +2,7 @@
 
 [Português](../pt-BR/installation.md) · [Home](../../README.md)
 
-> Initial version for community testing. A clean HA installation was tested in a VM with simulated MQTT. Marketplace installation and updates remain to be validated.
+> Initial version for community testing. Clean HA setup and the Marketplace install/update cycle were validated in a VM with simulated MQTT.
 
 ## Before starting
 
