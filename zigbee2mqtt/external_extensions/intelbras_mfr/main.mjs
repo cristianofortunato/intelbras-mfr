@@ -1,5 +1,6 @@
 /* Proprietary lock protocol with a selectable transport backend. Explicit operations require one-shot authorization; automatic responses are limited to validated incoming messages. State reports are passive, never optimistic. Transport backends may use private adapter APIs; verify compatibility with the installed zigbee-herdsman version. */
 import {createHash} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {MFR_MODELS, deviceModelId, normalizedIeee, isMfrDevice, CLUSTER, MAX_PAYLOAD, fail, userId, hexByte, TEMPORARY_TX_LIMIT} from './common.mjs';
 import {codec, asId, createUserClear, policyBody, validatedClockZone, hostClockZone, zoneClock} from './codec.mjs';
 import {resolveTransport} from './transport.mjs';
@@ -62,7 +63,8 @@ export default class IntelbrasMFRAPS {
         this.logger = logger || console;
         this.transport = null;
         this.armedUntil = 0;
-        this.basicAuthorization = null;
+        this.basicMqttContext = new AsyncLocalStorage();
+        this.basicMqttClient = null;
         this.explicitTxInFlight = 0;
         this.basicInFlight = false;
         this.clockTimeZone = null; // last verified sync zone; passive observations may use host fallback
@@ -124,7 +126,6 @@ export default class IntelbrasMFRAPS {
             // A different device MUST NOT inherit arm, operation correlation,
             // ACK queue, biometric events or cached actuator observations.
             this.armedUntil = 0;
-            this.basicAuthorization = null;
             this.clockTimeZone = null;
             this.clockLastSentAt = null;
             this.lastTx = null;
@@ -176,15 +177,12 @@ export default class IntelbrasMFRAPS {
         this.bridge = Object.freeze({
             arm: async ({ieeeAddr} = {}) => {
                 this.armedUntil=0;
-                this.basicAuthorization=null;
                 if (this.basicInFlight) fail('native control in progress');
                 if (!this.live || !this.targetIeee || normalizedIeee(ieeeAddr) !== this.targetIeee)
                     fail('arm requires the active compatible lock');
                 this.armLocal(); return {armed: true};
             },
-            disarm: async () => { this.armedUntil=0; this.basicAuthorization=null; return {armed:false}; },
-            authorizeBasic: async target => this.authorizeBasic(target),
-            disarmBasic: async () => { this.basicAuthorization=null; },
+            disarm: async () => { this.armedUntil=0; return {armed:false}; },
             sendBasic: async request => this.sendBasic(request),
             createUser: async ({ieeeAddr, networkAddress, userId: id, operationId=null, profile=null}) => this.sendCoded('createUser', ieeeAddr, networkAddress, id, operationId, profile),
             editUserPolicy: async ({ieeeAddr, networkAddress, userId, profile, operationId}) =>
@@ -206,6 +204,7 @@ export default class IntelbrasMFRAPS {
             remoteLock: async ({ieeeAddr, networkAddress}) => this.sendRemoteControl(ieeeAddr, networkAddress, 0),
         });
         await this.transport.start();
+        this.startBasicMqttGuard();
         globalThis.__INTELBRAS_MFR_APS_BRIDGE__ = this.bridge;
         this.live = true;
         this.confirmationOutbox.load();
@@ -229,7 +228,7 @@ export default class IntelbrasMFRAPS {
         this.clearTemporaryConfirmations();
         this.cancelAutoClock();
         this.armedUntil = 0;
-        this.basicAuthorization = null;
+        this.stopBasicMqttGuard();
         if (this.transport) await this.transport.stop();
         this.lastTx = null;
         this.lastEnrollmentTx = null;
@@ -554,6 +553,50 @@ export default class IntelbrasMFRAPS {
         return this.sendRaw({ieeeAddr,networkAddress,data,
             operation:value === 1 ? 'unlockRemote' : 'lockRemote', controlValue:value});
     }
+    // Z2M 2.14.3 drops PUBLISH flags before emitting mqttMessage. Observe
+    // the existing client, without replacing its handlers. Async context keeps
+    // the original flags through awaited converter calls (including multi-key
+    // payloads); frontend requests call mqtt.onMessage directly, not this client.
+    startBasicMqttGuard() {
+        const client=this.mqtt?.client;
+        if (typeof client?.prependListener !== 'function' || typeof client?.on !== 'function' ||
+            typeof client?.removeListener !== 'function' || typeof client?.listeners !== 'function' ||
+            typeof this.mqtt?.onMessage !== 'function' || !client.listeners('message').includes(this.mqtt.onMessage)) {
+            this.logger.warn?.('[MFR] Native controls unavailable: MQTT packet guard unsupported');
+            return;
+        }
+        this.basicMqttEnter=(_topic,_payload,packet) => {
+            const previous=this.basicMqttContext.getStore();
+            this.basicMqttContext.enterWith({previous, blocked:packet?.cmd !== 'publish' ||
+                packet.retain !== false || packet.dup !== false});
+        };
+        this.basicMqttExit=() => {
+            this.basicMqttContext.enterWith(this.basicMqttContext.getStore()?.previous);
+        };
+        this.basicMqttClient=client;
+        client.prependListener('message',this.basicMqttEnter);
+        client.on('message',this.basicMqttExit);
+    }
+
+    stopBasicMqttGuard() {
+        const client=this.basicMqttClient;
+        if (client) {
+            client.removeListener('message',this.basicMqttEnter);
+            client.removeListener('message',this.basicMqttExit);
+        }
+        this.basicMqttClient=null;
+        this.basicMqttContext.disable();
+    }
+
+    basicMqttGuardReady() {
+        const client=this.basicMqttClient;
+        if (!client || client !== this.mqtt?.client) return false;
+        const listeners=client.listeners('message');
+        const handler=listeners.indexOf(this.mqtt.onMessage);
+        const end=listeners.indexOf(this.basicMqttExit);
+        return listeners[0] === this.basicMqttEnter && handler > 0 && end > handler;
+    }
+
     basicControlsEnabled(ieeeAddr) {
         return !!ieeeAddr && this.zigbee?.resolveEntity?.(ieeeAddr)?.options?.mfr_basic_controls === true;
     }
@@ -572,20 +615,11 @@ export default class IntelbrasMFRAPS {
             fail('recent administrative operation; wait before using native controls');
     }
 
-    authorizeBasic({ieeeAddr, networkAddress} = {}) {
-        this.basicAuthorization = null;
-        this.checkBasicTarget(ieeeAddr, networkAddress);
-        this.basicAuthorization = {ieeeAddr:normalizedIeee(ieeeAddr), networkAddress,
-            deadline:Date.now()+30000};
-        return {armed:true};
-    }
-
     async sendBasic({ieeeAddr, networkAddress, key, value} = {}) {
-        const auth = this.basicAuthorization;
-        this.basicAuthorization = null; // Consume on every attempt, including rejection.
+        if (!this.basicMqttGuardReady()) fail('native controls require the MQTT packet guard');
+        if (this.basicMqttContext.getStore()?.blocked) fail('retained, duplicate or unknown MQTT delivery refused');
         this.checkBasicTarget(ieeeAddr, networkAddress);
-        if (!auth || auth.ieeeAddr !== normalizedIeee(ieeeAddr) || auth.networkAddress !== networkAddress ||
-            Date.now() >= auth.deadline) fail('authorize the next native command first');
+        const deadline=Date.now()+30000;
         let operation, data, volume=null, controlValue=null;
         const modelId=this.modelIdFor(ieeeAddr);
         if (key === 'state' && ['LOCK','UNLOCK'].includes(value)) {
@@ -599,7 +633,7 @@ export default class IntelbrasMFRAPS {
         this.basicInFlight=true;
         try {
             return await this.sendRaw({ieeeAddr,networkAddress,data,operation,volume,controlValue,
-                basicAuthorizationDeadline:auth.deadline});
+                basicAuthorizationDeadline:deadline});
         } finally { this.basicInFlight=false; }
     }
 
@@ -618,7 +652,6 @@ export default class IntelbrasMFRAPS {
             this.armedUntil=0;
             fail('native control in progress');
         }
-        if (args.basicAuthorizationDeadline === undefined) this.basicAuthorization=null;
         this.explicitTxInFlight++;
         try { return await this.sendRawOnce(args); }
         finally { this.explicitTxInFlight--; }
@@ -659,7 +692,8 @@ export default class IntelbrasMFRAPS {
             // The adapter may queue this work. Recheck identity and address
             // immediately before sending; a stale short address is unsafe.
             if (Date.now() >= authorizationDeadline) fail('authorization expired while awaiting transport; no frame sent');
-            if (basic && !this.basicControlsEnabled(authorizedIeee)) fail('native controls disabled while awaiting transport');
+            if (basic && (!this.basicControlsEnabled(authorizedIeee) || !this.basicMqttGuardReady()))
+                fail('native controls disabled or MQTT packet guard unavailable while awaiting transport');
             if (!this.live || this.targetIeee !== authorizedIeee ||
                 this.selectedLockModelId !== authorizedModelId ||
                 this.controller.getDeviceByIeeeAddr(authorizedIeee)?.networkAddress !== currentShort)
