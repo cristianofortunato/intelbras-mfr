@@ -1,0 +1,175 @@
+import {CLUSTER, MAX_PAYLOAD, fail} from './common.mjs';
+
+const DIRECT = 0;
+const PROFILE_ZDO = 0x0000;
+const PROFILE_HA = 0x0104;
+const APS_RETRY = 0x0040;
+const APS_ROUTE_DISCOVERY = 0x0100;
+const APS_FRAGMENT = 0x8000;
+const APPLICATION_ZDO_FLAGS = 0x2a;
+const HANDLES_UNSUPPORTED_ZDO = 0x02;
+const STATUS_OK = 0;
+const STATUS_MAC_INDIRECT_TIMEOUT = 0x0041;
+const TAG_MAX_AGE_MS = 60000;
+const validNwk = n => Number.isInteger(n) && n > 0 && n <= 0xfff7;
+const validPayload = data => Buffer.isBuffer(data) && data.length >= 17 &&
+    data.length <= MAX_PAYLOAD && (data.length - 1) % 16 === 0;
+const statusText = status => Number.isInteger(status) ? `0x${status.toString(16).padStart(4, '0')}` : 'unknown';
+
+/** Experimental Ember transport. The existing EZSP callbacks expose complete
+ * APS payloads; no second serial connection or runtime adapter patches.
+ */
+export class EmberTransport {
+    constructor(adapter, logger, {isLive, acceptsSource, onRx, onConfirm}) {
+        if (adapter?.constructor?.name !== 'EmberAdapter' ||
+            typeof adapter.queue?.execute !== 'function' || typeof adapter.checkInterpanLock !== 'function' ||
+            typeof adapter.ezsp?.on !== 'function' || typeof adapter.ezsp?.removeListener !== 'function' ||
+            typeof adapter.ezsp?.nextSendSequence !== 'function' || typeof adapter.ezsp?.ezspSendUnicast !== 'function') {
+            fail('requires EmberAdapter with EZSP queue, callbacks and send sequence (herdsman 11.2.0)');
+        }
+        this.adapter = adapter;
+        this.ezsp = adapter.ezsp;
+        this.name = 'Ember (experimental)';
+        this.logger = logger;
+        this.isLive = isLive;
+        this.acceptsSource = acceptsSource;
+        this.onRx = onRx;
+        this.onConfirm = onConfirm;
+        this.running = false;
+        this.transaction = 0;
+        this.pending = new Map();
+        this.zdoListener = (frame, sender, data) => this.receive(frame, sender, data, true);
+        this.apsListener = (type, frame, _lqi, sender, data) => {
+            if (type === 0 || type === 1) this.receive(frame, sender, data, false);
+        };
+        this.sentListener = (...args) => this.messageSent(...args);
+    }
+
+    async start() {
+        if (this.running) return;
+        this.running = true;
+        this.ezsp.on('zdoResponse', this.zdoListener);
+        this.ezsp.on('incomingMessage', this.apsListener);
+        this.ezsp.on('messageSent', this.sentListener);
+        this.logger.info?.('[MFR] Experimental Ember backend; hardware validation required');
+        // Read only. Changing this global NCP flag after network startup is not
+        // generally supported and affects unrelated ZDO request processing.
+        try {
+            if (typeof this.ezsp.ezspGetConfigurationValue !== 'function') throw new Error('unavailable');
+            const [status, value] = await this.execute(async () => {
+                this.checkReady();
+                return this.ezsp.ezspGetConfigurationValue(APPLICATION_ZDO_FLAGS);
+            });
+            if (!this.running) return;
+            if (status === STATUS_OK && Number.isInteger(value)) {
+                this.logger.info?.(`[MFR] Ember APPLICATION_ZDO_FLAGS=${statusText(value)} (read only)`);
+                if (!(value & HANDLES_UNSUPPORTED_ZDO)) this.logger.warn?.('[MFR] Ember NCP may filter unsupported EP0 ZDO traffic; RX is not guaranteed');
+            } else this.logger.warn?.('[MFR] Ember APPLICATION_ZDO_FLAGS read refused');
+        } catch {
+            if (this.running) this.logger.warn?.('[MFR] Ember APPLICATION_ZDO_FLAGS unavailable; receive support remains unverified');
+        }
+    }
+
+    async stop() {
+        this.running = false;
+        this.ezsp.removeListener('zdoResponse', this.zdoListener);
+        this.ezsp.removeListener('incomingMessage', this.apsListener);
+        this.ezsp.removeListener('messageSent', this.sentListener);
+        this.pending.clear();
+    }
+
+    execute(task) { return this.adapter.queue.execute(task); }
+    checkReady() { this.adapter.checkInterpanLock(); }
+    // The application transaction is independent of the wrapping EZSP tag.
+    nextTransactionId() { return ++this.transaction; }
+
+    receive(frame, sender, data, zdo) {
+        if (!this.running || !this.isLive() || !validNwk(sender) ||
+            frame?.clusterId !== CLUSTER || frame.sourceEndpoint !== 0 ||
+            frame.destinationEndpoint !== (zdo ? 0 : 1) ||
+            frame.profileId !== (zdo ? PROFILE_ZDO : PROFILE_HA) ||
+            (frame.options & APS_FRAGMENT) || !validPayload(data) || !this.acceptsSource(sender)) return;
+        try {
+            if (zdo) {
+                // EZSP includes the sequence byte in messageContents already.
+                this.onRx({source:'EMBER_ZDO_RAW', sourceNwk:sender, aps:Buffer.from(data),
+                    responseSequence:data[0], metadata:{zdo_sequence:data[0], zdo_ciphertext_bytes:data.length-1}});
+            } else {
+                // Preserve the non-ZDO passive path, without synthesizing an ACK.
+                this.onRx({source:'EMBER_APS_RAW', sourceNwk:sender, aps:Buffer.from(data)});
+            }
+        } catch {
+            this.logger.warn?.('[MFR] Ember receive processing failed');
+        }
+    }
+
+    async sendFrame({destination, sourceEndpoint, transactionId, data, requestAck = false}) {
+        if (!this.running || !this.isLive() || !validNwk(destination) || !this.acceptsSource(destination) ||
+            !Number.isSafeInteger(transactionId) ||
+            !((sourceEndpoint === 0 && !requestAck && validPayload(data)) ||
+              (sourceEndpoint === 1 && requestAck && Buffer.isBuffer(data) && data.length === 5 &&
+                data[0] === 0x18 && data[2] === 0x0b && data[3] === 0 && data[4] === 0))) {
+            fail('invalid Ember frame or inactive target');
+        }
+        this.checkReady();
+        const now = Date.now();
+        for (const [tag, old] of this.pending) if (now-old.at > TAG_MAX_AGE_MS) this.pending.delete(tag);
+        // Share herdsman's allocator. Never reuse our own outstanding tag.
+        // ZDO has a separate native allocator; callbacks also match the full
+        // APS tuple, target and stack-assigned sequence, not just the tag.
+        const tag = this.ezsp.nextSendSequence();
+        if (!Number.isInteger(tag) || tag < 0 || tag > 0xffff || this.pending.has(tag)) {
+            return {accepted:false, evidence:null, detail:'EZSP message tag unavailable'};
+        }
+        const frame = {profileId:sourceEndpoint === 0 ? PROFILE_ZDO : PROFILE_HA,
+            clusterId:CLUSTER, sourceEndpoint, destinationEndpoint:0,
+            options:APS_ROUTE_DISCOVERY | (requestAck ? APS_RETRY : 0), groupId:0, sequence:0};
+        const job = {at:now, destination, sourceEndpoint, transactionId, frame, ready:false, early:[]};
+        this.pending.set(tag, job);
+        let status, sequence;
+        try {
+            [status, sequence] = await this.ezsp.ezspSendUnicast(DIRECT, destination, frame, tag, data);
+        } catch (error) {
+            // Outcome may be uncertain; do not retry and keep the tag reserved.
+            job.rejected = true;
+            throw error;
+        }
+        if (status !== STATUS_OK) {
+            job.rejected = true;
+            return {accepted:false, evidence:null, detail:`EZSP sendUnicast status=${statusText(status)}`};
+        }
+        job.sequence = sequence;
+        job.ready = true;
+        for (const candidate of job.early) this.finish(job, candidate);
+        job.early.length = 0;
+        return {accepted:true, evidence:'ezsp_send_unicast_ok', detail:'EZSP sendUnicast status=0x0000'};
+    }
+
+    messageSent(status, type, destination, frame, tag) {
+        if (!this.running || !this.isLive() || type !== DIRECT) return;
+        const job = this.pending.get(tag);
+        if (!job || job.rejected || job.finished || Date.now()-job.at > TAG_MAX_AGE_MS ||
+            destination !== job.destination || !this.acceptsSource(destination) ||
+            frame?.clusterId !== CLUSTER || frame.profileId !== job.frame.profileId ||
+            frame.sourceEndpoint !== job.sourceEndpoint || frame.destinationEndpoint !== 0) return;
+        const candidate = {status, sequence:frame.sequence};
+        if (!job.ready) {
+            if (job.early.length < 4) job.early.push(candidate);
+        } else this.finish(job, candidate);
+    }
+
+    finish(job, {status, sequence}) {
+        if (!this.running || !this.isLive() || job.finished || job.rejected ||
+            !Number.isInteger(job.sequence) || sequence !== job.sequence) return;
+        job.finished = true;
+        // Keep the tag reserved briefly to reject late/duplicate callbacks.
+        // OK on an EP0 command without APS retry is not an application receipt.
+        try {
+            this.onConfirm({sourceEndpoint:job.sourceEndpoint, transactionId:job.transactionId,
+                outcome:status === STATUS_OK ? 'confirmed' : status === STATUS_MAC_INDIRECT_TIMEOUT ? 'expired' : 'failed',
+                detail:`EZSP messageSent status=${statusText(status)}`});
+        } catch {
+            this.logger.warn?.('[MFR] Ember delivery callback processing failed');
+        }
+    }
+}
