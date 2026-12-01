@@ -28,13 +28,22 @@ external_extensions/intelbras_mfr/ember.mjs
 device_icons/mfr3000v.png
 ```
 
-O `.mjs` externo é apenas o carregador da extensão. Copie toda a pasta `external_extensions/intelbras_mfr/`, mantendo os arquivos juntos. Não mova os módulos para o nível superior nem instale somente o carregador. Reinicie o Z2M após atualizações dos módulos; o recarregamento em execução pode manter módulos em cache.
+O `.mjs` externo é apenas o carregador da extensão. Copie toda a pasta `external_extensions/intelbras_mfr/`, mantendo os arquivos juntos. Não mova os módulos para o nível superior nem instale somente o carregador. Após substituir módulos, reinicie todo o processo do Z2M. No Home Assistant, reinicie o add-on Zigbee2MQTT em Configurações > Complementos, não pelo botão de reinício do frontend do Z2M. Em instalações independentes, reinicie o serviço ou contêiner. O reinício interno do Z2M 2.14.3 pode manter módulos JavaScript importados no cache do Node.js, misturando módulos antigos da extensão com um converter novo.
 
 1. Pare o Zigbee2MQTT antes de substituir arquivos. Crie as pastas se necessário e copie os arquivos mantendo os nomes. A imagem é opcional; converter e extensão são necessários para as operações proprietárias.
 2. Autorize explicitamente JavaScript externo pela configuração nativa do Z2M (`advanced.enable_external_js`, desativada por padrão em novas instalações desde 2.11). Utilize a interface de configuração do Z2M quando disponível; não substitua o YAML completo. Isso permite execução de código externo dentro do processo do Z2M, portanto revise também outros arquivos externos existentes.
-3. Inicie o Z2M. Confira os logs de carregamento e se a fechadura aparece com a definição esperada. Não envie comandos de teste pela página de exposições; utilize o painel HA após configuração.
+3. Inicie o Z2M. Confira os logs de carregamento e se a fechadura aparece com a definição esperada. Mantenha os controles nativos desativados no monitoramento inicial. Siga o procedimento opcional abaixo somente após verificar o equipamento físico e proteger o acesso.
 
 Referências: [converters](https://www.zigbee2mqtt.io/advanced/more/external_converters.html), [extensions](https://www.zigbee2mqtt.io/information/external_extensions.html), [configuração](https://www.zigbee2mqtt.io/guide/configuration/all-settings.html).
+
+## Controles nativos opcionais do Zigbee2MQTT
+
+O Home Assistant não é necessário para controle básico e telemetria. O converter e a extensão completa devem ser instalados juntos. Os controles nativos ficam desativados por padrão, independentemente da configuração de transmissão do HA.
+
+- Verifique a identidade física da fechadura, proteja o frontend e o broker e mantenha um meio independente de entrada. Em modelos experimentais ou Ember, comece pelo monitoramento passivo conforme os [testes comunitários](testing.md).
+- Na página do dispositivo no Z2M, abra **Settings (specific)** e habilite **Basic Zigbee2MQTT controls** (`mfr_basic_controls`). Confira a mensagem de inicialização `Native Z2M controls available (MQTT packet guard active; opt-in required)`.
+- A aba Exposes oferece travamento, destravamento e volume (0–5). Não é necessário botão de autorização separado. Aguarde os relatos reais da fechadura; envio de comando não é confirmação. O estado pode permanecer desconhecido até receber um relato.
+- Desabilite a opção para monitoramento exclusivo. Consulte [segurança](security.md) para restrições de acesso e limites da proteção MQTT. O gerenciamento avançado pela interface dedicada exige a integração HA.
 
 ## 2. Instalar a integração Home Assistant
 
@@ -46,7 +55,7 @@ Alternativa manual: copie `custom_components/intelbras_mfr/` do repositório ou 
 
 1. Em Configurações > Dispositivos e serviços, aceite a descoberta Intelbras MFR, se aparecer, ou adicione a integração pelo nome.
 2. Informe o tópico base do Z2M. Confirme o endereço IEEE apresentado e verifique que corresponde à fechadura desejada. O fluxo relê o inventário antes de concluir.
-3. O painel Intelbras MFR deve aparecer na barra lateral automaticamente. Confira bateria, sinal e disponibilidade quando reportados. Nenhum comando de controle é habilitado nessa configuração inicial.
+3. O painel Intelbras MFR deve aparecer na barra lateral automaticamente. Confira bateria, sinal e disponibilidade quando reportados. Nenhum comando de controle do HA é habilitado nessa configuração inicial. Mantenha os controles nativos independentes do Z2M desativados para monitoramento exclusivo.
 4. Confira o fuso horário geral do HA. Nas opções da integração, autorize a transmissão somente após confirmar a identidade física e revisar os limites de inventário descritos no [guia de utilização](usage.md#capacidade-de-credenciais). Em modelos experimentais, mantenha a transmissão desativada até avaliar a compatibilidade do protocolo e das operações pretendidas.
 5. Com a porta em condição segura, faça um teste supervisionado de destravamento e travamento. Espere a confirmação da posição; não confunda a última posição conhecida com uma nova leitura.
 
@@ -59,7 +68,7 @@ A configuração protege o vínculo com o IEEE e não admite transferir os regis
 ## Atualizar ou restaurar
 
 - Leia as notas da versão, faça backup dos dois ambientes e termine ou revise operações pendentes antes de atualizar.
-- Se a versão modificar os componentes Z2M, pare o Z2M, atualize converter e extensão do mesmo pacote e reinicie-o. Para mudanças somente no HA, não reinicie o Z2M sem necessidade. Atualize a integração pelo Marketplace quando disponível ou substitua os arquivos correspondentes do pacote HA e reinicie o HA.
+- Se a versão modificar os componentes Z2M, pare o Z2M, atualize converter e extensão do mesmo pacote e reinicie todo o processo do Z2M (não apenas pelo frontend). Para mudanças somente no HA, não reinicie o Z2M sem necessidade. Atualize a integração pelo Marketplace quando disponível ou substitua os arquivos correspondentes do pacote HA e reinicie o HA.
 - Preserve `.storage`, o histórico e os arquivos de recuperação do Z2M. Não apague dados de execução para solucionar um problema de atualização.
 - Recarregue a página do navegador. Valide a disponibilidade, a identidade, o histórico e os comandos supervisionados. Se houver falha, desabilite transmissão e interrompa os testes.
 - Retornar código à versão anterior não desfaz operações físicas. Restaure somente backups consistentes após avaliar mudanças físicas ocorridas desde a cópia. Não restaure cegamente o registro nem repita operações inconclusivas.
