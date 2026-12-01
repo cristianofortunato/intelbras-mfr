@@ -793,6 +793,16 @@ export default class IntelbrasMFRAPS {
             {clientOptions:{retain:false}});
     }
 
+    /* Resolve the same one-shot attribution for either explicit DP29 access or
+     * the inferred RX31 + DP08 path. Never change actuator state here. */
+    takeRemoteAccessToken(tx) {
+        const attempt=tx.remoteAttempt;
+        const token=attempt&&this.remoteAttempt===attempt&&this.explicitTxInFlight===0&&
+            !attempt.finished&&attempt.localRevision===this.localAccessRevision ? attempt.token : null;
+        if (attempt) { attempt.finished=true; attempt.token=null; }
+        return token;
+    }
+
     /* Publish only newly decoded access and actuator events. Never infer door position or issue radio commands here. */
     publishHaEvents(decoded, observedAt) {
         if (!decoded?.events?.length) return;
@@ -876,10 +886,7 @@ export default class IntelbrasMFRAPS {
                     tx.localAccessRevisionAtSend === this.localAccessRevision) {
                     tx.remoteOpenAttributed=true;
                     tx.remoteOpenAttributedAt=Date.now();
-                    const attempt=tx.remoteAttempt;
-                    const token=attempt&&this.remoteAttempt===attempt&&this.explicitTxInFlight===0&&
-                        attempt.localRevision===this.localAccessRevision ? attempt.token : null;
-                    if (attempt) { attempt.finished=true; attempt.token=null; }
+                    const token=this.takeRemoteAccessToken(tx);
                     this.haReadModel.last_access_method='remote';
                     this.haReadModel.last_access_ref_be32=null;
                     this.haReadModel.last_access_credential_id=null;
@@ -910,6 +917,17 @@ export default class IntelbrasMFRAPS {
                         tx.remoteDp29Seen=true;
                         this.localAccessRevision++;
                         continue;
+                    }
+                    // Some firmware reports explicit remote access before DP08.
+                    // This access event is physical evidence in its own right;
+                    // do not wait for or synthesize an actuator position.
+                    if (tx?.operation === 'unlockRemote' && tx.controlReplySeen &&
+                        tx.controlReplyAccepted && !tx.remoteOpenAttributed && !tx.remoteDp29Seen &&
+                        elapsed >= 0 && elapsed <= 20000 &&
+                        tx.localAccessRevisionAtSend === this.localAccessRevision) {
+                        tx.remoteDp29Seen=true;
+                        const token=this.takeRemoteAccessToken(tx);
+                        if (token) published.remote_operation_id=token;
                     }
                 }
                 this.localAccessRevision++;
