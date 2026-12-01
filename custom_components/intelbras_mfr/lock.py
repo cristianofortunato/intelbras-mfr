@@ -15,6 +15,7 @@ from .access_permissions import require
 from .device_identity import device_info, model_name, PICTURE_READY, picture_url
 from .enrollment_confirmation import committed_registry
 from .enrollment_operation import ACTIVE
+from .remote_access import remember
 
 POSITION_TIMEOUT = 15.0
 
@@ -172,8 +173,10 @@ class IntelbrasMFRLock(LockEntity):
                 await require(self.hass, ctx, context, system=True)
                 self._guard(ticket)
                 sent_at = datetime.now(timezone.utc)
+                token = (remember(ctx, ticket, getattr(context, 'user_id', None), sent_at)
+                         if key == "mfr_remote_unlock" else None)
                 await mqtt.async_publish(
-                    self.hass, ticket['topic'], json.dumps({key: 1}), qos=1, retain=False
+                    self.hass, ticket['topic'], json.dumps({key: token or 1}), qos=1, retain=False
                 )
             # Release the registry lock before waiting: access events may
             # need it before a subsequent position report can be processed.

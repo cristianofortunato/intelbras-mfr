@@ -78,6 +78,7 @@ export default class IntelbrasMFRAPS {
         this.live = false;
         this.bridge = null;
         this.lastTx = null;
+        this.remoteAttempt = null;
         this.lastEnrollmentTx = null;
         this.temporaryTx = [];
         this.temporaryConfirmations = new Map();
@@ -129,6 +130,7 @@ export default class IntelbrasMFRAPS {
             this.clockTimeZone = null;
             this.clockLastSentAt = null;
             this.lastTx = null;
+            this.remoteAttempt = null;
             this.lastEnrollmentTx = null;
             this.temporaryTx = [];
             this.clearTemporaryConfirmations();
@@ -200,7 +202,7 @@ export default class IntelbrasMFRAPS {
             enrollPin: async ({ieeeAddr, networkAddress, userId: id, operationId=null}) => this.sendCoded('enrollPin', ieeeAddr, networkAddress, id, operationId),
             cancelEnrollment: async ({ieeeAddr, networkAddress, userId, kind}) => this.sendEnrollmentCancel(ieeeAddr,networkAddress,userId,kind),
             setVolume: async ({ieeeAddr, networkAddress, volume}) => this.sendVolume(ieeeAddr, networkAddress, volume),
-            remoteUnlock: async ({ieeeAddr, networkAddress}) => this.sendRemoteControl(ieeeAddr, networkAddress, 1),
+            remoteUnlock: async ({ieeeAddr, networkAddress, remoteOperationId=null}) => this.sendRemoteControl(ieeeAddr, networkAddress, 1, remoteOperationId),
             remoteLock: async ({ieeeAddr, networkAddress}) => this.sendRemoteControl(ieeeAddr, networkAddress, 0),
         });
         await this.transport.start();
@@ -232,6 +234,7 @@ export default class IntelbrasMFRAPS {
         this.stopBasicMqttGuard();
         if (this.transport) await this.transport.stop();
         this.lastTx = null;
+        this.remoteAttempt = null;
         this.lastEnrollmentTx = null;
         this.temporaryTx = [];
         this.autoClockPending = null;
@@ -547,12 +550,17 @@ export default class IntelbrasMFRAPS {
         const data = this.codec.setVolume({ieeeAddr, modelId:this.modelIdFor(ieeeAddr), volume});
         return this.sendRaw({ieeeAddr, networkAddress, data, operation:'setVolume', volume});
     }
-    async sendRemoteControl(ieeeAddr, networkAddress, value) {
+    async sendRemoteControl(ieeeAddr, networkAddress, value, remoteOperationId=null) {
         if (value !== 0 && value !== 1) fail('unsupported remote control value');
+        if (remoteOperationId !== null && (value !== 1 || typeof remoteOperationId !== 'string' ||
+                !/^[a-f0-9]{32}$/.test(remoteOperationId))) fail('invalid remote correlation');
+        // Unverified MQTT delivery is never eligible for identity attribution.
+        if (!this.basicMqttGuardReady() || this.basicMqttContext.getStore()?.blocked !== false)
+            remoteOperationId=null;
         if (!this.codec?.remoteControl) fail('remote control codec unavailable');
         const data=this.codec.remoteControl({ieeeAddr,modelId:this.modelIdFor(ieeeAddr),value});
         return this.sendRaw({ieeeAddr,networkAddress,data,
-            operation:value === 1 ? 'unlockRemote' : 'lockRemote', controlValue:value});
+            operation:value === 1 ? 'unlockRemote' : 'lockRemote', controlValue:value, remoteOperationId});
     }
     // Z2M 2.14.3 drops PUBLISH flags before emitting mqttMessage. Observe
     // the existing client, without replacing its handlers. Async context keeps
@@ -658,7 +666,7 @@ export default class IntelbrasMFRAPS {
         finally { this.explicitTxInFlight--; }
     }
 
-    async sendRawOnce({ieeeAddr, networkAddress, data, operation, userId: id = null, credentialId = null, credentialKind = null, volume = null, controlValue = null, operationId = null, profile = null, profileBodyHex = null, temporaryReferenceId = null, autoClockZone = null, temporaryCreationMode = null, basicAuthorizationDeadline = undefined}) {
+    async sendRawOnce({ieeeAddr, networkAddress, data, operation, userId: id = null, credentialId = null, credentialKind = null, volume = null, controlValue = null, operationId = null, profile = null, profileBodyHex = null, temporaryReferenceId = null, autoClockZone = null, temporaryCreationMode = null, basicAuthorizationDeadline = undefined, remoteOperationId = null}) {
         if (!this.live) fail('extension is not active');
         if (!this.targetIeee || normalizedIeee(ieeeAddr) !== this.targetIeee) {
             this.armedUntil = 0; // Invalid targets must consume one-shot authorization.
@@ -689,6 +697,7 @@ export default class IntelbrasMFRAPS {
                 fail('temporary response context already pending or full; no frame sent');
         }
         const authorizedModelId = this.modelIdFor(authorizedIeee);
+        let remoteAttempt=null;
         const result = await this.transport.execute(async () => {
             // The adapter may queue this work. Recheck identity and address
             // immediately before sending; a stale short address is unsafe.
@@ -702,6 +711,15 @@ export default class IntelbrasMFRAPS {
             this.transport.checkReady();
             // The adapter request verifies local transport acceptance, not physical success.
             const transactionId = this.transport.nextTransactionId();
+            if (operation==='lockRemote' || operation==='unlockRemote') {
+                const at=Date.now(), previous=this.remoteAttempt;
+                const ambiguousUntil=Math.max(previous?.ambiguousUntil||0,
+                    previous&&!previous.finished ? previous.at+20000 : 0);
+                if (previous&&!previous.finished) previous.token=null;
+                remoteAttempt={at,ambiguousUntil,finished:false,localRevision:this.localAccessRevision,
+                    token:at>=ambiguousUntil&&this.explicitTxInFlight===1 ? remoteOperationId : null};
+                this.remoteAttempt=remoteAttempt;
+            }
             const receipt = await this.transport.sendFrame({destination:currentShort, sourceEndpoint:0, transactionId, data});
             if (!receipt.accepted) fail(`local transport refused request: ${receipt.detail}`);
             return {transactionId, evidence:receipt.evidence};
@@ -712,7 +730,7 @@ export default class IntelbrasMFRAPS {
             fail('target changed after local transport acceptance; outcome uncertain, do not retry');
         this.lastTx = {at: sentAt, short: currentShort, operation, userId: id, credentialId, credentialKind, volume, controlValue, operationId, profile, profileBodyHex, temporaryReferenceId, autoClockZone,
             transactionId: result.transactionId, controlReplySeen:false, controlReplyAccepted:false,
-            remoteOpenAttributed:false, localAccessRevisionAtSend:this.localAccessRevision};
+            remoteOpenAttributed:false, localAccessRevisionAtSend:this.localAccessRevision, remoteAttempt};
         if (operation === 'enrollBio' || operation === 'enrollPin') this.lastEnrollmentTx=this.lastTx;
         // Publish transport acceptance separately from application confirmation; never include a PIN.
         if (operationId && Object.hasOwn(TEMPORARY_OPCODES,operation)) {
@@ -858,14 +876,22 @@ export default class IntelbrasMFRAPS {
                     tx.localAccessRevisionAtSend === this.localAccessRevision) {
                     tx.remoteOpenAttributed=true;
                     tx.remoteOpenAttributedAt=Date.now();
+                    const attempt=tx.remoteAttempt;
+                    const token=attempt&&this.remoteAttempt===attempt&&this.explicitTxInFlight===0&&
+                        attempt.localRevision===this.localAccessRevision ? attempt.token : null;
+                    if (attempt) { attempt.finished=true; attempt.token=null; }
                     this.haReadModel.last_access_method='remote';
                     this.haReadModel.last_access_ref_be32=null;
                     this.haReadModel.last_access_credential_id=null;
                     this.publishAccess({
                         ieee_addr:this.targetIeee, observed_at:observedAt, event:'access', method:'remote',
+                        ...(token ? {remote_operation_id:token} : {}),
                     });
                     this.logger.debug?.('[MFR] Remote access attributed after 0x31 acceptance + 0x08 unlocked; no local access intervened');
                 }
+                if (evt.lock_source==='dp08' && evt.lock_state==='locked' &&
+                    tx?.operation==='lockRemote' && tx.controlReplySeen && tx.controlReplyAccepted &&
+                    elapsed>=0 && elapsed<=20000 && tx.remoteAttempt) tx.remoteAttempt.finished=true;
                 this.haReadModel.lock_state=evt.lock_state;
                 published.lock_state=evt.lock_state;
                 changed=true;
@@ -1192,6 +1218,10 @@ export default class IntelbrasMFRAPS {
                 now-this.lastTx.at <= 20000 && !this.lastTx.controlReplySeen) {
                 this.lastTx.controlReplySeen=true;
                 this.lastTx.controlReplyAccepted=decoded.statusByte === 0;
+                if (!this.lastTx.controlReplyAccepted && this.lastTx.remoteAttempt) {
+                    this.lastTx.remoteAttempt.finished=true;
+                    this.lastTx.remoteAttempt.token=null;
+                }
                 controlResult={requested:this.lastTx.controlValue === 1 ? 'unlock' : 'lock',
                     status_byte:hexByte(decoded.statusByte),
                     device_accepted:decoded.statusByte === 0,

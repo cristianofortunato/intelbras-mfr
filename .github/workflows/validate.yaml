@@ -17,6 +17,7 @@ jobs:
         with:
           node-version: '22'
       - run: python tools/test_temporary_retry.py
+      - run: python tools/test_remote_access.py
       - run: python tools/package.py --build
   hassfest:
     runs-on: ubuntu-latest

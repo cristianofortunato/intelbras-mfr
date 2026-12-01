@@ -220,15 +220,16 @@ const volume = {key: ['mfr_volume_set'], convertSet: async (_, _key, value, meta
     if (result?.transportAccepted !== true) throw new Error('MFR: volume request not accepted locally');
     return; // Wait for D3 lock echo, do not optimistically report.
 }};
-// Deliberately numeric one-shot actions, NOT optimistic switches, so the UI
+// One-shot actions (unlock optionally carries an opaque correlation ID), NOT optimistic switches, so the UI
 // cannot accidentally treat a delivered MQTT message as a lock-state reading.
 function remoteAction(key, bridgeAction) {
     return {key:[key], convertSet:async (_, _key, value, meta) => {
         if (value == null || value === '') return;
-        if (value !== 1) throw new Error(`MFR: ${key} requires numeric value 1 (one-shot)`);
+        const token=key==='mfr_remote_unlock' && typeof value==='string' && /^[a-f0-9]{32}$/.test(value) ? value : null;
+        if (value !== 1 && token === null) throw new Error('MFR: invalid one-shot remote request');
         const target=assertTarget(meta), b=getBridge();
         if (typeof b[bridgeAction] !== 'function') throw new Error(`MFR: ${bridgeAction} unavailable`);
-        const r=await b[bridgeAction](target);
+        const r=await b[bridgeAction](token ? {...target,remoteOperationId:token} : target);
         if (r?.transportAccepted !== true) throw new Error('MFR: remote request was not accepted locally');
         // Never publish an optimistic locked/unlocked state from a command.
     }};

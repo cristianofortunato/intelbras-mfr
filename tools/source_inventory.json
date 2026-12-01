@@ -70,6 +70,7 @@
   "custom_components/intelbras_mfr/registry.py",
   "custom_components/intelbras_mfr/registry_binding.py",
   "custom_components/intelbras_mfr/registry_projection.py",
+  "custom_components/intelbras_mfr/remote_access.py",
   "custom_components/intelbras_mfr/removal_storage.py",
   "custom_components/intelbras_mfr/rename_form.py",
   "custom_components/intelbras_mfr/result_presentation.py",

@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from .access_classifier import classify
 from .account_link import linked_account, eligible
+from .remote_access import actor_for
 from .enrollment_confirmation import committed_registry
 from .const import DOMAIN
 from .device_identity import model_name, native_lock_entity_id
@@ -44,6 +45,8 @@ class AccessAudit:
             result = await self.ctx['access_audit_storage'].record(**decision)
             if not result.get('accepted') or not self.active():
                 return False
+            if event['method'] == 'remote':
+                account_id = actor_for(self.ctx, data['payload_json'])
             # Resolve the eligible HA account once for both activity and the
             # historical snapshot. No attribution is derived at read time.
             actor, account_name = None, ''
@@ -81,7 +84,7 @@ class AccessAudit:
                 # Attribute only the dedicated activity entry, never the state,
                 # native automation event, notification or operational context.
                 entity_id = native_lock_entity_id(self.hass, self.ctx.get('entry_id'))
-                if actor and self.active() and entity_id:
+                if actor and event['method'] != 'remote' and self.active() and entity_id:
                     from homeassistant.components.logbook import async_log_entry
                     # Public activity shows the account badge but no private
                     # credential number, label or emergency details.
