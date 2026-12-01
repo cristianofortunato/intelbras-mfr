@@ -3,15 +3,15 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up an Intelbras lock automatically",
-        "description": "Enter the Zigbee2MQTT MQTT base topic. The integration finds the lock and requests confirmation. No command is sent.",
+        "title": "Set up an Intelbras lock",
+        "description": "Enter the Zigbee2MQTT base topic to find your lock.",
         "data": {
           "base_topic": "Zigbee2MQTT base topic"
         }
       },
       "confirm": {
         "title": "Intelbras lock discovered",
-        "description": "Lock found under {base} ({ieee}). Confirm to add in monitoring mode, without sending commands."
+        "description": "Confirm to add the lock to Home Assistant.\n\nAddress: {ieee}\nConnection: {base}"
       }
     },
     "abort": {
@@ -36,18 +36,18 @@
     "step": {
       "init": {
         "title": "Intelbras MFR options",
-        "description": "One compatible lock per Zigbee2MQTT network. The bound IEEE protects existing records. Transmission requires explicit authorization.",
+        "description": "Configure the connection and choose who can use the lock.",
         "data": {
           "base_topic": "Zigbee2MQTT MQTT base topic",
           "ieee_addr": "Bound IEEE address",
-          "allow_transmit": "Allow native lock and Registry commands",
+          "allow_transmit": "Enable lock control",
           "operator_user_ids": "Authorized household users",
           "disable_redundant_entities": "Disable duplicate lock entities"
         },
         "data_description": {
           "base_topic": "Normally zigbee2mqtt.",
           "ieee_addr": "Bound physical identity; do not change to another lock.",
-          "allow_transmit": "Allows remote control and Registry operations subject to interlocks.",
+          "allow_transmit": "Allows locking, unlocking and managing access from Home Assistant. Leave disabled to monitor the lock only.",
           "operator_user_ids": "Selected non-administrators can lock/unlock and manage all temporary passwords. Permanent access and settings remain administrator-only.",
           "disable_redundant_entities": "Disables only older entities with replacements in this integration. History is preserved. First check whether your automations and dashboards use the old entities. You can enable them again in the Home Assistant entity list."
         }
@@ -234,10 +234,10 @@
       "message": "Integration unavailable; command cancelled."
     },
     "lock_transmission_disabled": {
-      "message": "Transmission is disabled in the integration options."
+      "message": "Lock control is disabled. Enable it in the integration options."
     },
     "lock_administrative_block": {
-      "message": "An administrative operation is pending or storage could not be verified; remote control is blocked."
+      "message": "Lock control is currently unavailable. Check for pending operations or integration errors."
     },
     "lock_busy": {
       "message": "Another operation is in progress."
