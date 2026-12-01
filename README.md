@@ -16,6 +16,8 @@ Integração comunitária para fechaduras Intelbras MFR no Home Assistant, desen
 
 ### Funcionalidades
 
+O converter e a extensão funcionam independentemente do Home Assistant. Nesta branch, os controles básicos opcionais do Z2M permitem travar, destravar e ajustar o volume, além de exibir telemetria. Destravamento e volume foram testados na MFR 3000 V com ZStack; a homologação restante está em andamento. O gerenciamento avançado pela interface dedicada exige a integração HA. Consulte [instalação](docs/pt-BR/installation.md) e [segurança](docs/pt-BR/security.md).
+
 Foram implementadas as principais funcionalidades disponíveis no app Mibo Smart para a MFR 3000 V.
 
 - Travar e destravar, posição reportada e última posição conhecida, bateria, sinal e volume.
@@ -70,6 +72,8 @@ Community integration for Intelbras MFR locks in Home Assistant, developed and t
 > **Version 0.1.0:** initial version for community testing. Keep an independent way to access the door. Clean installation and Marketplace updates still need real-world validation.
 
 ### Features
+
+The converter and extension work independently of Home Assistant. On this branch, optional native Z2M controls provide locking, unlocking and volume adjustment in addition to telemetry. Unlocking and volume adjustment have been tested on the MFR 3000 V with ZStack; remaining validation is ongoing. Advanced management through the dedicated UI requires the HA integration. See [installation](docs/en/installation.md) and [security](docs/en/security.md).
 
 The main features available in the Mibo Smart app for the MFR 3000 V have been implemented.
 
