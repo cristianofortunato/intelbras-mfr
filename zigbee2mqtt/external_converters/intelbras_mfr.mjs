@@ -301,9 +301,9 @@ function definition(modelID, model) {
                 .withDescription('Method used for the last recorded access.'), 'last_access_method'),
             publicName(e.numeric('mfr_last_message_rssi', ea.STATE).withUnit('dBm').withValueMin(-128).withValueMax(0)
                 .withLabel('Received signal strength (RSSI)')
-                .withDescription('Signal strength measured by the lock.'), 'last_message_rssi'),
+                .withDescription('Signal strength measured by the lock.'), 'radio_strength'),
             publicName(e.text('mfr_observed_at', ea.STATE).withLabel('Last observed event')
-                .withDescription('Time of the last proprietary event; not a live state query.'), 'last_event'),
+                .withDescription('Time of the last proprietary event; not a live state query.'), 'timestamp'),
         ],
     };
 }
