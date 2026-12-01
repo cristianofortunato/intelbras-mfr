@@ -6,8 +6,12 @@ Report the commercial lock model and Zigbee `model_id`, Zigbee manufacturer, ada
 
 ## ZStack
 
-The validated reference is CC2652P2, ZStack, MFR 3000 V (`4UYLTLTE`), Zigbee2MQTT 2.14.3 and herdsman 11.2.0. Other models and versions are experimental. The [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) and [extension](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) work together. The converter alone does not provide proprietary transport. Use files from the same revision, including the entire extension module directory. See [Installation](installation.md) and [Security](security.md). Start with identification and telemetry, not administrative commands. Do not install the operational extension on Ember.
+The validated reference is CC2652P2, ZStack, MFR 3000 V (`4UYLTLTE`), Zigbee2MQTT 2.14.3 and herdsman 11.2.0. Other models and versions are experimental. The [converter](../../zigbee2mqtt/external_converters/intelbras_mfr.mjs) and [extension](../../zigbee2mqtt/external_extensions/intelbras_mfr-aps.mjs) work together. The converter alone does not provide proprietary transport. Use files from the same revision, including the entire extension module directory. See [Installation](installation.md) and [Security](security.md). Start with identification and telemetry, not administrative commands. For Ember, follow the experimental procedure below.
 
+
+## Ember (experimental)
+
+Use this branch only, with the complete converter and extension directory from the same revision. Back up the existing files and keep an independent means of entry. Restart Zigbee2MQTT. Verify the log contains `Ember (experimental) lock transport ready` and report the read-only `APPLICATION_ZDO_FLAGS` result, coordinator firmware and herdsman version. First observe spontaneous lock events; only then test volume while physically present. Do not test access or credential administration until bidirectional communication is verified. No NCP settings are modified. A successful local send is not evidence of a physical operation. If reception fails, stop testing and restore the previous extension files. Do not publish raw debug logs or PINs.
 
 ## Test boundaries
 
