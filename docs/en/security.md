@@ -11,6 +11,14 @@ HA, MQTT broker, Z2M and coordinator form the trust boundary. This integration d
 - Remote transmission is disabled during initial setup. Leave it disabled for monitoring-only use. The integration checks physical identity, availability, authorization and operation state. The latest enrollment authorization changes were tested in simulation; physical regression testing is still pending.
 - Administrators and trusted automations are privileged. Delegation to non-admin users includes management of all temporary passwords. Do not treat card visibility as a security boundary.
 
+## Optional native Z2M controls
+
+Native lock and volume controls are disabled by default and enabled per device. They are independent of HA transmission authorization and HA user permissions. Enable them only when access to the Z2M frontend and MQTT publishing is restricted to trusted operators. With HA Ingress, verify that non-admin users cannot access Z2M directly; hiding a sidebar entry is not sufficient. A separately exposed frontend or broker requires its own access restrictions.
+
+The extension checks the unique target, current network address, opt-in and operation conflicts, and revalidates before sending. Lock movement commands are not retried automatically; state comes from observed lock messages, not optimistic command results. Native controls require the MQTT packet guard, which refuses deliveries marked retained, duplicate or with unexpected packet metadata. This is not comprehensive replay prevention: an already-connected subscriber may receive a retained publication without the retained-delivery flag. Never publish retained control commands; enforce broker authentication, ACLs and safe publisher behavior. Do not bypass guard failures.
+
+Unlocking and volume adjustment have been physically tested on ZStack. Physical validation of retained/duplicate rejection, direct Z2M locking, administrative conflicts and disabled-control rejection remains pending. Ember has not been validated on hardware.
+
 ## Personal data
 
 The local registry stores metadata about people, credentials, permissions and operations; history may contain timestamps, names, access methods and HA account identification. Biometric templates are not imported into the local registry. Temporary PINs are not persisted as retrievable values by the registry; they may transit MQTT and appear in external tools, logs, traces or automations. Absence of PINs from the registry does not mean they cannot be exposed elsewhere.
