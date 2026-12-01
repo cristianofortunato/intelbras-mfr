@@ -641,9 +641,9 @@ export default class IntelbrasMFRAPS {
         this.mqtt?.publish?.('intelbras_mfr/rx_meta', JSON.stringify(meta), {clientOptions: {retain: false}});
     }
     /* Forward structurally valid enrollment observations without transmitting or changing the Registry. */
-    publishEnrollmentStatus(decoded, observedAt, source, sourceNwk) {
+    publishEnrollmentStatus(decoded, observedAt, responseSequence, sourceNwk) {
         // Avoid duplicate observations from multiple adapter callbacks.
-        if (source !== 'ZDO_MSG_CB_INCOMING_RAW' || decoded?.format !== 0x05 ||
+        if (!Number.isInteger(responseSequence) || decoded?.format !== 0x05 ||
             decoded?.type !== 0x36 || decoded?.aux !== 0 || decoded?.bodyLength !== 9) return;
         const method = decoded.kind === 3 ? 'bio' : decoded.kind === 1 ? 'pin' : null;
         if (!method || ![0x00, 0xfc, 0xfd, 0xfe, 0xff].includes(decoded.statusByte) ||
@@ -1264,7 +1264,7 @@ export default class IntelbrasMFRAPS {
                 application_confirmed:false,
             }),{clientOptions:{retain:false}});
         }
-        this.publishEnrollmentStatus(decoded, meta.received_at, source, sourceNwk);
+        this.publishEnrollmentStatus(decoded, meta.received_at, responseSequence, sourceNwk);
         this.publishHaEvents(decoded, meta.received_at);
         if (deleteNonSuccess) {
             this.mqtt?.publish?.('intelbras_mfr/credential_delete_non_success',
