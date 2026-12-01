@@ -252,26 +252,13 @@ function failClosed(converter) {
         }
     }};
 }
-// Native controls are opt-in and use an independent, short-lived authorization.
-// Do not arm automatically: Z2M does not preserve MQTT retain/origin metadata.
-const basicControl = {key:['mfr_basic_authorize','state','mfr_volume_reported'], convertSet: async (_, key, value, meta) => {
+// Native controls are opt-in; each command authorizes only its own transmission.
+const basicControl = {key:['state','mfr_volume_reported'], convertSet: async (_, key, value, meta) => {
     if (value == null || value === '') return;
-    const bridge = getBridge();
-    try {
-        if (meta?.options?.mfr_basic_controls !== true) throw Error('MFR: native controls disabled');
-        const target = assertTarget(meta);
-        if (key === 'mfr_basic_authorize') {
-            if (value !== 'authorize') throw Error('MFR: invalid native authorization');
-            await bridge.authorizeBasic(target);
-            return;
-        }
-        const result = await bridge.sendBasic({...target, key, value});
-        if (result?.transportAccepted !== true) throw Error('MFR: native request not accepted locally');
-        // Only real device reports update state and volume.
-    } catch (error) {
-        await bridge.disarmBasic?.();
-        throw error;
-    }
+    if (meta?.options?.mfr_basic_controls !== true) throw Error('MFR: native controls disabled');
+    const result = await getBridge().sendBasic({...assertTarget(meta), key, value});
+    if (result?.transportAccepted !== true) throw Error('MFR: native request not accepted locally');
+    // Only real device reports update state and volume.
 }};
 // WindFront Dashboard derives its captions from expose.name, not label.
 // Keep the existing MQTT property and change only the capability name.
@@ -297,9 +284,6 @@ function definition(modelID, model) {
         // Exposes are presentation, not access control.
         exposes: (_device, options) => [
             ...(options?.mfr_basic_controls === true ? [
-                e.enum('mfr_basic_authorize', ea.SET, ['authorize'])
-                    .withLabel('Autorizar próximo comando')
-                    .withDescription('Autoriza uma alteração de trava ou volume por até 30 segundos.'),
                 e.lock().setAccess('state', ea.STATE_SET).withLabel('Trava')
                     .withDescription('A posição só é atualizada após uma resposta real da fechadura.'),
             ] : [publicName(e.enum('mfr_lock_state', ea.STATE, ['locked','unlocked','jammed'])
